@@ -40,5 +40,6 @@
     saveSettings: function () { return ''; }, staff: function () { return ''; },
     staffInfo: function () { return JSON.stringify({ sessions: [], audit: [], driver: 'simulator' }); }
   };
+  if (q.get('anpr')) S.detected = { plateNumber: '51K12345', displayPlate: '51K-123.45', customerName: 'Anh N*** V** A' };
   if (q.get('state')) { window.Kiosk.select('STANDARD', '["UNDERBODY"]', 'vietqr', '51A12345', ''); if (q.get('state') !== 'AWAITING_PAYMENT') set(q.get('state')); if (q.get('state') === 'WASHING') t0 -= 12000; }
 })();

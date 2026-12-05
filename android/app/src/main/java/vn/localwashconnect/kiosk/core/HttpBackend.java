@@ -107,6 +107,10 @@ public final class HttpBackend implements Backend {
         Resp r = call("GET", "/device/config", null, null, currentVersion);
         return r.status == 304 ? null : obj(r);
     }
+    @Override public JSONObject getLatestPlate(int maxAgeSeconds) throws ApiException {
+        JSONObject r = obj(call("GET", "/device/anpr/latest?maxAgeSeconds=" + maxAgeSeconds, null, null, null));
+        return r.isNull("detection") ? null : r.optJSONObject("detection");
+    }
     @Override public JSONObject heartbeat(JSONObject body) throws ApiException {
         return obj(call("POST", "/device/heartbeat", body, null, null));
     }

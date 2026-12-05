@@ -54,6 +54,16 @@ Sau khi kỹ thuật viên cho bạn địa chỉ IP:
 3. Lưu. Trong menu nhân viên, dòng "Máy rửa" phải hiện **ready**.
 4. Bấm **Chạy thử chương trình 1** khi không có xe để xem máy có chạy đúng không.
 
+## Bước 5b. Camera nhận diện biển số (không bắt buộc)
+
+Kiosk tự chào khách và điền sẵn biển số nếu trạm có camera đọc biển số (ANPR) ở lối vào. Không có camera thì khách tự nhập, kiosk vẫn bán bình thường.
+
+1. Lắp một camera ANPR (loại có sẵn chức năng đọc biển số, ví dụ dòng ANPR/LPR của Hikvision, Dahua) hướng vào đầu xe tại lối vào, trước màn hình kiosk.
+2. Nhờ kỹ thuật viên cấu hình camera (hoặc phần mềm đi kèm) gửi sự kiện biển số về WashConnect tại `POST /api/device/anpr/events`, dùng một khóa thiết bị riêng cho camera, gắn với đúng làn rửa.
+3. Thử: cho một xe đỗ trước camera. Trong vài giây màn hình kiosk hiện "Xin chào" kèm biển số.
+
+Thử khi chưa có camera: ở chế độ thử, vào menu nhân viên, bấm **Camera đọc biển số 51K-123.45**.
+
 ## Bước 6. Khóa thiết bị thành kiosk
 
 **Tự mở khi bật máy:** bấm nút Home của thiết bị, Android hỏi chọn ứng dụng màn hình chính, chọn **LocalWashConnect** và **Luôn luôn**.

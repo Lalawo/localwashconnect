@@ -45,6 +45,7 @@ public class ModbusTcpTest {
         return t;
     }
 
+    /** PLC-01, PLC-02 */
     @Test public void driverOverRealTcp_startsAndCompletes() throws Exception {
         PlcSimulator sim = new PlcSimulator(80);
         try (ServerSocket ss = new ServerSocket(0)) {

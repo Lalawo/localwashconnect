@@ -1,0 +1,28 @@
+# Đặc tả localwashconnect (spec-driven development)
+
+Dự án này làm theo hướng **đặc tả trước, mã sau**. Thư mục này là nguồn sự thật; mã và kiểm thử phải khớp với nó.
+
+| File | Nội dung |
+| --- | --- |
+| [01-quy-trinh-dich-vu.md](01-quy-trinh-dich-vu.md) | Quy trình phục vụ khách từ lúc xe đến tới lúc xe ra, có nhận diện biển số (ANPR) |
+| [02-yeu-cau.md](02-yeu-cau.md) | Yêu cầu có mã số, tiêu chí nghiệm thu và kiểm thử tương ứng |
+| [03-hop-dong-api.md](03-hop-dong-api.md) | Hợp đồng giữa kiosk và máy chủ WashConnect |
+| [../docs/BANG-THANH-GHI-PLC.md](../docs/BANG-THANH-GHI-PLC.md) | Hợp đồng giữa kiosk và máy rửa |
+
+## Quy tắc làm việc
+
+1. Muốn đổi hành vi: **sửa đặc tả trước** (thêm hoặc sửa một yêu cầu có mã, ví dụ `ANPR-02`).
+2. Viết hoặc sửa kiểm thử, ghi mã yêu cầu trong chú thích của kiểm thử.
+3. Sửa mã cho tới khi kiểm thử đạt.
+4. `node tools/check-spec-coverage.js` (chạy tự động trên GitHub) báo lỗi nếu có yêu cầu đánh dấu "tự động" mà không có kiểm thử nào nhắc tới.
+
+## Toàn hệ thống (fullstack)
+
+| Tầng | Ở đâu | Vai trò |
+| --- | --- | --- |
+| Giao diện cảm ứng | `android/app/src/main/assets/ui` | Hiển thị, nhận thao tác của khách |
+| Agent tại máy | `android/.../kiosk/core` | Máy trạng thái lượt rửa, lưu SQLite, nói chuyện với máy rửa và máy chủ |
+| Máy rửa | PLC hoặc module relay, qua Modbus TCP | Chạy chương trình rửa, giữ an toàn |
+| Máy chủ | repo `Lalawo/Washconnect`, nhóm `/api/device/*` | Giá, lượt rửa, xác nhận tiền, ANPR, credit, lệnh từ xa |
+| Cổng tiền | SePay/Casso, MoMo, ZaloPay, VNPay gọi về máy chủ | Báo tiền đã về |
+| Camera biển số | Camera ANPR gửi sự kiện về máy chủ | Nhận diện xe và khách |

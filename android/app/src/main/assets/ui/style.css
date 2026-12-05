@@ -123,3 +123,6 @@ button:disabled { opacity: .45; }
   .pay { flex-direction: column; } .pay .qrbox { width: 100%; }
   .keys { grid-template-columns: repeat(10, 1fr); }
 }
+
+.plate { background: #fff; color: #0b1c33; border: .7vmin solid #0b1c33; outline: .4vmin solid #fff; border-radius: 1.6vmin; padding: 1vmin 4vmin;
+  font-size: 7vmin; font-weight: 800; letter-spacing: .12em; margin: 1vmin 0 3vmin; font-family: "Roboto Mono", monospace; }

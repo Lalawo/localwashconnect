@@ -19,7 +19,34 @@ public final class DemoBackend implements Backend {
     /** Thời gian hiệu lực mã QR (giây). */
     public int qrSeconds = 240;
 
+    private JSONObject detection;
+    private final java.util.ArrayDeque<JSONObject> commands = new java.util.ArrayDeque<>();
+    public boolean anprSupported = true;
+    public JSONObject lastCreateBody;
+
     @Override public boolean isDemo() { return true; }
+
+    /** CHẾ ĐỘ THỬ: giả lập camera vừa đọc được một biển số ở làn này. */
+    public synchronized void simulateDetection(String plate, String customerName) {
+        try {
+            detection = new JSONObject().put("eventId", java.util.UUID.randomUUID().toString()).put("plateNumber", plate)
+                .put("displayPlate", plate).put("confidence", 96).put("capturedAt", iso(System.currentTimeMillis()))
+                .put("direction", "entry").put("needsConfirmation", false);
+            if (customerName != null) detection.put("customer", new JSONObject().put("id", 1).put("displayName", customerName).put("tier", "member"));
+        } catch (JSONException ignored) { }
+    }
+
+    @Override public synchronized JSONObject getLatestPlate(int maxAgeSeconds) throws ApiException {
+        if (!anprSupported) throw new ApiException("Not found", 404, "NOT_FOUND");
+        return detection;
+    }
+
+    /** CHẾ ĐỘ THỬ: giả lập quản trị viên gửi lệnh từ xa. */
+    public synchronized void queueCommand(String id, String type) {
+        try { commands.add(new JSONObject().put("id", id).put("type", type).put("expiresAt", iso(System.currentTimeMillis() + 300_000))); }
+        catch (JSONException ignored) { }
+    }
+    public final java.util.List<String> acks = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
 
     private static String iso(long epochMs) { return Instant.ofEpochMilli(epochMs).toString(); }
 
@@ -76,6 +103,9 @@ public final class DemoBackend implements Backend {
     @Override public synchronized JSONObject createVisit(JSONObject body, String key) throws ApiException {
         try {
             for (JSONObject v : visits.values()) if (key.equals(v.optString("_key"))) return v;
+            lastCreateBody = body;
+            if (!saleEnabled) throw new ApiException("Trạm đang tạm ngưng bán", 409, "SALES_DISABLED");
+            if (body.has("anprEventId")) detection = null; // biển số đã gắn với lượt
             String id = Integer.toString(nextId++);
             int amount = body.getInt("expectedAmount");
             long expires = System.currentTimeMillis() + qrSeconds * 1000L;
@@ -94,6 +124,8 @@ public final class DemoBackend implements Backend {
         if (v == null) throw new ApiException("Không tìm thấy lượt", 404, "NOT_FOUND");
         return v;
     }
+
+    public synchronized String lastVisitId() { return Integer.toString(nextId - 1); }
 
     @Override public synchronized JSONObject getVisit(String id) throws ApiException { return find(id); }
 
@@ -157,6 +189,10 @@ public final class DemoBackend implements Backend {
         if (v != null) v.put("status", s);
     }
 
-    @Override public JSONArray listCommands() { return new JSONArray(); }
-    @Override public void ackCommand(String id, String status, String message) { }
+    @Override public synchronized JSONArray listCommands() {
+        JSONArray a = new JSONArray();
+        while (!commands.isEmpty()) a.put(commands.poll());
+        return a;
+    }
+    @Override public void ackCommand(String id, String status, String message) { acks.add(id + ":" + status); }
 }

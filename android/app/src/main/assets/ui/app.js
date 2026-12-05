@@ -38,7 +38,7 @@
     var p = pkg(); if (!p) return 0;
     return p.price + (p.options || []).reduce(function (a, o) { return a + (ui.opts[o.code] ? o.price : 0); }, 0);
   }
-  function resetLocal() { ui.screen = 'attract'; ui.pkgId = null; ui.opts = {}; ui.plate = ''; ui.phone = ''; ui.field = 'plate'; }
+  function resetLocal() { ui.screen = 'attract'; ui.pkgId = null; ui.opts = {}; ui.plate = ''; ui.phone = ''; ui.field = 'plate'; ui.plateTouched = false; ui.plateFromCamera = false; }
 
   // ---------- QR ----------
   var qrCache = { text: null, svg: '' };
@@ -64,7 +64,9 @@
       var extra = snap.blockReason === 'machine_busy' && snap.machine && snap.machine.remainingS > 0 ? '<p class="sub">Còn khoảng ' + Math.ceil(snap.machine.remainingS / 60) + ' phút</p>' : '';
       return '<div class="center"><div class="icon">⏳</div><h1>' + b[0] + '</h1><p class="sub">' + b[1] + '</p>' + extra + '</div>';
     }
-    return '<div class="center" data-act="start"><h1>Rửa xe tự động</h1><p class="sub">Chọn gói · Quét mã trả tiền · Máy tự rửa</p>' +
+    var d = snap.detected;
+    var hello = d ? '<p class="sub">Xin chào' + (d.customerName ? ' ' + esc(d.customerName) : '') + '</p><div class="plate">' + esc(d.displayPlate || d.plateNumber) + '</div>' : '';
+    return '<div class="center" data-act="start">' + hello + '<h1>Rửa xe tự động</h1><p class="sub">Chọn gói · Quét mã trả tiền · Máy tự rửa</p>' +
       '<div style="height:4vmin"></div><button class="big pulse" data-act="start">Chạm để bắt đầu</button>' +
       '<p class="small" style="margin-top:4vmin">' + esc(snap.bayName || '') + '</p></div>';
   }
@@ -92,8 +94,11 @@
     var rows = ui.field === 'plate' ? ['1234567890', 'ABCDEFGHKL', 'MNPRSTUVXY'] : ['1234567890'];
     var keys = rows.map(function (r) { return r.split('').map(function (c) { return '<button data-act="key" data-id="' + c + '">' + c + '</button>'; }).join(''); }).join('') +
       '<button class="wide" data-act="key" data-id="DEL">⌫ Xóa</button>';
-    return steps3(0) + '<h2>Biển số xe và số điện thoại <span class="small">(không bắt buộc)</span></h2>' +
-      '<p class="small">Để trạm gửi lại tiền hoặc lượt rửa cho đúng quý khách nếu máy gặp sự cố.</p>' +
+    var d = snap.detected;
+    var note = d && ui.plateFromCamera && ui.plate === d.plateNumber
+      ? '<p class="small">📷 Camera đã đọc biển số xe của quý khách. Nếu sai, chạm vào ô biển số để sửa.</p>'
+      : '<p class="small">Để trạm gửi lại tiền hoặc lượt rửa cho đúng quý khách nếu máy gặp sự cố.</p>';
+    return steps3(0) + '<h2>Biển số xe và số điện thoại <span class="small">(không bắt buộc)</span></h2>' + note +
       '<div class="row"><div style="flex:1"><div class="label">Biển số xe</div><div class="field ' + (ui.field === 'plate' ? 'sel' : '') + '" data-act="field" data-id="plate">' + (esc(ui.plate) || '<em>Ví dụ 51A12345</em>') + '</div></div>' +
       '<div style="flex:1"><div class="label">Số điện thoại</div><div class="field ' + (ui.field === 'phone' ? 'sel' : '') + '" data-act="field" data-id="phone">' + (esc(ui.phone) || '<em>Ví dụ 0901234567</em>') + '</div></div></div>' +
       '<div class="keys">' + keys + '</div><div class="grow"></div>' +
@@ -109,6 +114,7 @@
     }).join('') + '</div>' : '';
     var how = method === 'vietqr'
       ? 'Mở app ngân hàng bất kỳ, quét mã. Số tiền và nội dung đã điền sẵn, xin đừng sửa.'
+      : method === 'vnpay' ? 'Mở camera điện thoại hoặc app ngân hàng có VNPAY-QR, quét mã để thanh toán.'
       : 'Mở app ' + (METHOD_NAMES[method] || method) + ' và quét mã để thanh toán.';
     var kv = method === 'vietqr' && p.accountNumber ? '<div class="kv"><span>Ngân hàng</span><b>' + esc(p.bankName || '') + '</b><span>Số tài khoản</span><b>' + esc(p.accountNumber) + '</b>' +
       '<span>Chủ tài khoản</span><b>' + esc(p.accountName || '') + '</b><span>Nội dung</span><b>' + esc(p.transferContent || '') + '</b></div>' : '';
@@ -215,11 +221,16 @@
       case 'home': resetLocal(); break;
       case 'pkg': ui.pkgId = id; ui.opts = {}; break;
       case 'opt': ui.opts[id] = !ui.opts[id]; break;
-      case 'toContact': if (pkg()) ui.screen = 'contact'; break;
+      case 'toContact':
+        if (!pkg()) break;
+        ui.screen = 'contact';
+        if (!ui.plate && !ui.plateTouched && snap.detected && snap.detected.plateNumber) { ui.plate = snap.detected.plateNumber; ui.plateFromCamera = true; ui.field = 'phone'; }
+        break;
       case 'toPackages': ui.screen = 'packages'; break;
       case 'field': ui.field = id; break;
       case 'key':
         var f = ui.field, max = f === 'plate' ? 10 : 10;
+        if (f === 'plate') ui.plateTouched = true;
         if (id === 'DEL') ui[f] = ui[f].slice(0, -1); else if (ui[f].length < max) ui[f] += id;
         break;
       case 'pay':
@@ -280,7 +291,7 @@
       var cls = s.state === 'COMPLETED' ? 'ok' : (s.state === 'FAULTED' || s.state === 'ABANDONED' ? 'bad' : '');
       return '<tr><td>' + esc((s.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(s.package) + '</td><td>' + vnd(s.amount) + '</td><td><span class="tag ' + cls + '">' + esc(s.state) + '</span></td><td>' + esc(s.visitId || '') + '</td><td>' + esc(s.failReason || s.paidMethod || '') + '</td></tr>';
     }).join('');
-    var sim = snap.simulator ? '<h2 style="margin-top:2vmin">Máy giả lập</h2><div class="grid"><button class="bad" data-s="sim_fault">Tạo lỗi máy</button><button class="bad" data-s="sim_estop_on">Bấm dừng khẩn</button><button data-s="sim_estop_off">Nhả dừng khẩn</button><button data-s="sim_nocar_on">Xe không vào</button><button data-s="sim_nocar_off">Xe vào bình thường</button></div>' : '';
+    var sim = snap.simulator ? '<h2 style="margin-top:2vmin">Máy giả lập</h2><div class="grid">' + (snap.demo ? '<button data-s="sim_anpr">Camera đọc biển số 51K-123.45</button>' : '') + '<button class="bad" data-s="sim_fault">Tạo lỗi máy</button><button class="bad" data-s="sim_estop_on">Bấm dừng khẩn</button><button data-s="sim_estop_off">Nhả dừng khẩn</button><button data-s="sim_nocar_on">Xe không vào</button><button data-s="sim_nocar_off">Xe vào bình thường</button></div>' : '';
     ov.innerHTML = '<div class="sheet"><h2>Menu nhân viên <span class="tag">v' + esc(snap.version) + '</span></h2>' +
       '<p>Máy rửa: <span class="tag ' + (m.online ? 'ok' : 'bad') + '">' + esc(m.state) + '</span> lỗi ' + (m.errorCode || 0) + ' · Driver: ' + esc(info.driver) +
       ' · Máy chủ: <span class="tag ' + (snap.backendOnline ? 'ok' : 'bad') + '">' + (snap.backendOnline ? 'kết nối' : 'mất kết nối') + '</span> · Sự kiện chờ gửi: ' + (snap.outbox || 0) +

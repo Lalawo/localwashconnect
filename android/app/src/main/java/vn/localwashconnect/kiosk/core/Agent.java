@@ -76,6 +76,11 @@ public final class Agent {
     private long noticeUntil;
     private int lastProgressStep = -1;
     private volatile JSONObject snapshot = new JSONObject();
+    // ANPR
+    private JSONObject detection;          // biển số camera vừa đọc (null nếu không có)
+    private boolean inflightAnpr;
+    private long anprRetryAt = 0;          // lùi lại khi máy chủ chưa hỗ trợ
+    private String usedAnprEventId;        // sự kiện đã gắn vào một lượt, không dùng lại
 
     public Agent(Backend backend, MachineDriver driver, Store store, KioskSettings settings, KioskLog log) {
         this.backend = backend; this.driver = driver; this.store = store; this.set = settings; this.log = log;
@@ -112,6 +117,7 @@ public final class Agent {
         loop.scheduleWithFixedDelay(() -> fetchConfig(false), 0, set.configRefreshS, TimeUnit.SECONDS);
         loop.scheduleWithFixedDelay(this::flushOutbox, 1000, set.outboxFlushMs, TimeUnit.MILLISECONDS);
         loop.scheduleWithFixedDelay(this::fetchCommands, 5, set.commandsPollS, TimeUnit.SECONDS);
+        loop.scheduleWithFixedDelay(this::fetchAnpr, 1500, set.anprPollMs, TimeUnit.MILLISECONDS);
     }
 
     public void stop() {
@@ -250,7 +256,16 @@ public final class Agent {
             "programId", pkg.optInt("programId", 1), "optionsMask", mask, "optionCodes", chosen,
             "durationS", pkg.optInt("durationSeconds", 300), "steps", pkg.optJSONArray("steps"),
             "amount", amount, "method", method, "createdAt", Instant.now().toString());
-        if (plate != null) J.put(data, "plateNumber", plate);
+        JSONObject det = currentDetection();
+        if (plate != null) {
+            J.put(data, "plateNumber", plate);
+            if (det == null) J.put(data, "plateSource", "manual");
+            else {
+                J.put(data, "anprEventId", J.str(det, "eventId"));
+                J.put(data, "plateSource", plate.equals(normPlate(J.str(det, "plateNumber"))) ? "anpr" : "anpr_corrected");
+            }
+        }
+        if (det != null) { usedAnprEventId = J.str(det, "eventId"); detection = null; }
         if (phone != null) J.put(data, "customerPhone", phone);
         state = CREATING;
         stateSince = System.currentTimeMillis();
@@ -425,16 +440,19 @@ public final class Agent {
     private void createVisit() {
         inflightCreate = true;
         final String key = sid;
+        final String idemKey = data.optString("createKey", sid);
         final JSONObject body = J.o("packageId", data.optString("packageId"), "optionCodes", data.optJSONArray("optionCodes"),
             "expectedAmount", data.optInt("amount"), "configVersion", configVersion, "localSessionId", sid);
         if (data.has("plateNumber")) J.put(body, "plateNumber", data.optString("plateNumber"));
         if (data.has("customerPhone")) J.put(body, "customerPhone", data.optString("customerPhone"));
+        if (data.has("plateSource")) J.put(body, "plateSource", data.optString("plateSource"));
+        if (data.has("anprEventId")) J.put(body, "anprEventId", data.optString("anprEventId"));
         final String method = data.optString("method", "vietqr");
         net.execute(() -> {
             JSONObject visit = null, intent = null;
             ApiException err = null;
             try {
-                visit = backend.createVisit(body, key);
+                visit = backend.createVisit(body, idemKey);
                 if (!"vietqr".equals(method)) intent = backend.createPaymentIntent(String.valueOf(visit.opt("id")), method, key + "-" + method);
             } catch (ApiException e) { err = e; }
             final JSONObject v = visit, in = intent;
@@ -460,6 +478,15 @@ public final class Agent {
                     createFailures++;
                     if (createFailures >= 3) { J.put(data, "failReason", "backend_offline"); setState(ERROR, fe.getMessage()); }
                     else nextCreateAt = System.currentTimeMillis() + 2000;
+                    return;
+                }
+                if (("ANPR_ALREADY_USED".equals(fe.code) || "ANPR_NOT_FOUND".equals(fe.code)) && data.has("anprEventId")) {
+                    // Biển số camera không còn dùng được: tạo lại lượt như nhập tay, không làm phiền khách
+                    data.remove("anprEventId");
+                    if (data.has("plateNumber")) J.put(data, "plateSource", "manual"); else data.remove("plateSource");
+                    J.put(data, "createKey", sid + "-noanpr");
+                    persist(state, "retry_without_anpr");
+                    nextCreateAt = 0;
                     return;
                 }
                 J.put(data, "failReason", fe.code != null ? fe.code : ("HTTP_" + fe.status));
@@ -752,6 +779,39 @@ public final class Agent {
         });
     }
 
+    // ----- ANPR: hỏi biển số camera vừa đọc, chỉ khi kiosk đang rảnh và mở bán -----
+    private void fetchAnpr() {
+        long now = System.currentTimeMillis();
+        if (inflightAnpr || sid != null || config == null || now < anprRetryAt) return;
+        inflightAnpr = true;
+        net.execute(() -> {
+            JSONObject d = null; ApiException err = null;
+            try { d = backend.getLatestPlate(set.anprMaxAgeS); } catch (ApiException e) { err = e; }
+            final JSONObject fd = d; final ApiException fe = err;
+            loop.execute(() -> {
+                inflightAnpr = false;
+                if (fe != null) {
+                    detection = null;
+                    // Máy chủ chưa hỗ trợ ANPR: thử lại sau 10 phút, khách vẫn nhập tay được
+                    if (!fe.isNetwork() && (fe.status == 404 || fe.status == 501)) anprRetryAt = System.currentTimeMillis() + 600_000;
+                    return;
+                }
+                backendOk();
+                if (sid != null) return;
+                String id = fd == null ? null : J.str(fd, "eventId");
+                detection = (fd == null || normPlate(J.str(fd, "plateNumber")) == null || (id != null && id.equals(usedAnprEventId))) ? null : fd;
+            });
+        });
+    }
+
+    /** Biển số còn hiệu lực (chưa quá hạn), hoặc null. */
+    private JSONObject currentDetection() {
+        if (detection == null) return null;
+        long at = parseTime(J.str(detection, "capturedAt"));
+        if (at > 0 && System.currentTimeMillis() - at > set.anprMaxAgeS * 1000L) { detection = null; return null; }
+        return detection;
+    }
+
     private void fetchCommands() {
         if (inflightCommands) return;
         inflightCommands = true;
@@ -884,6 +944,14 @@ public final class Agent {
             "backendOnline", now - lastBackendOk < set.backendOfflineS * 1000L,
             "outbox", store.outboxCount(),
             "notice", now < noticeUntil ? notice : null);
+        JSONObject det = sid == null ? currentDetection() : null;
+        if (det != null) {
+            JSONObject cust = det.optJSONObject("customer");
+            J.put(snap, "detected", J.o("plateNumber", normPlate(J.str(det, "plateNumber")),
+                "displayPlate", det.optString("displayPlate", det.optString("plateNumber")),
+                "needsConfirmation", det.optBoolean("needsConfirmation"),
+                "customerName", cust == null ? null : J.str(cust, "displayName")));
+        }
         if (sid != null) {
             JSONObject s = J.o("id", sid, "state", recovering ? "RECOVERING" : state,
                 "packageName", data.optString("packageName"), "amount", data.optInt("amount"),
@@ -891,7 +959,7 @@ public final class Agent {
                 "steps", data.optJSONArray("steps"), "failReason", J.str(data, "failReason"),
                 "failMessage", J.str(data, "failMessage"), "errorCode", data.optInt("errorCode"),
                 "stateAgeS", (now - stateSince) / 1000,
-                "stars", data.optInt("stars", 0), "hasContact", data.has("customerPhone") || data.has("plateNumber"));
+                "stars", data.optInt("stars", 0), "plateNumber", J.str(data, "plateNumber"), "hasContact", data.has("customerPhone") || data.has("plateNumber"));
             JSONObject p = payment();
             if (p.length() > 0) {
                 long exp = parseTime(J.str(p, "expiresAt"));

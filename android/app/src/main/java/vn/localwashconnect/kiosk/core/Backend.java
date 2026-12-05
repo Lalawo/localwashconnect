@@ -21,5 +21,11 @@ public interface Backend {
     JSONArray listCommands() throws ApiException;
     void ackCommand(String commandId, String status, String message) throws ApiException;
 
+    /**
+     * ANPR: biển số camera vừa đọc ở làn của kiosk này (GET /device/anpr/latest).
+     * Trả null nếu chưa có xe nào. Ném ApiException status 404 nếu máy chủ chưa hỗ trợ.
+     */
+    JSONObject getLatestPlate(int maxAgeSeconds) throws ApiException;
+
     boolean isDemo();
 }

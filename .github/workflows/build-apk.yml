@@ -23,6 +23,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Đối chiếu đặc tả với kiểm thử
+        run: node tools/check-spec-coverage.js
+
       - name: Chuẩn bị khóa ký ứng dụng
         env:
           KIOSK_KEYSTORE_BASE64: ${{ secrets.KIOSK_KEYSTORE_BASE64 }}

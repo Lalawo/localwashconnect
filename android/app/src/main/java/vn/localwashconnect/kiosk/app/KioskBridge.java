@@ -113,6 +113,11 @@ public final class KioskBridge {
             case "exit": activity.exitKiosk(); break;
             case "relock": activity.relock(); break;
             case "restart": app.restartAgent(); break;
+            case "sim_anpr":
+                if (a.backend() instanceof vn.localwashconnect.kiosk.core.DemoBackend)
+                    ((vn.localwashconnect.kiosk.core.DemoBackend) a.backend()).simulateDetection("51K12345", "Anh N*** V** A");
+                else return "Chỉ dùng được ở chế độ thử";
+                break;
             case "sim_fault": if (sim != null) sim.injectFault(205); break;
             case "sim_estop_on": if (sim != null) sim.setEstop(true); break;
             case "sim_estop_off": if (sim != null) sim.setEstop(false); break;

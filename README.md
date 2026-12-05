@@ -3,6 +3,7 @@
 Phần mềm kiosk Android đặt tại máy rửa xe tự động, kết nối với WashConnect.
 Khách tự chọn gói rửa trên màn hình cảm ứng, quét mã trả tiền (VietQR, MoMo, ZaloPay, VNPay), máy tự rửa.
 
+- **Đặc tả (nguồn sự thật, làm theo spec-driven development):** xem [specs/](specs/README.md)
 - **Cài lên thiết bị:** xem [docs/HUONG-DAN-CAI-DAT.md](docs/HUONG-DAN-CAI-DAT.md)
 - **Nối với máy rửa (cho kỹ thuật viên PLC):** xem [docs/BANG-THANH-GHI-PLC.md](docs/BANG-THANH-GHI-PLC.md)
 - **File cài đặt (APK):** trang [Releases](../../releases/latest), GitHub tự đóng gói mỗi lần cập nhật mã.

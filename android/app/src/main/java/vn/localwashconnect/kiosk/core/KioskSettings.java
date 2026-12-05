@@ -17,4 +17,6 @@ public final class KioskSettings {
     public int backendOfflineS = 90;
     public long tickMs = 300;
     public int recoveryWaitS = 20;
+    public long anprPollMs = 3000;
+    public int anprMaxAgeS = 180;
 }
