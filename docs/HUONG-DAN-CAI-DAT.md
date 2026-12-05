@@ -60,7 +60,8 @@ Sau khi kỹ thuật viên cho bạn địa chỉ IP:
 1. Cắm Android box và tủ điều khiển máy rửa vào cùng một bộ chia mạng (switch/router).
 2. Menu nhân viên, **Cài đặt kết nối**, mục "Cách nối với máy rửa":
    - Máy có PLC hỗ trợ Modbus: chọn **PLC qua Modbus TCP**, điền IP và cổng (thường là 502).
-   - Máy chỉ có nút bấm: chọn **Module relay/I-O**, điền IP của module và số relay của từng chương trình.
+   - Máy chỉ có nút bấm: chọn **Module relay/I-O**, điền IP của module và số relay của từng chương trình. Nên điền cả ngõ vào
+     **"xe đúng vị trí"**: có ngõ này kiosk mới biết lúc xe ra khỏi khu rửa (xem Cách 2 trong bảng thanh ghi).
 3. Lưu. Trong menu nhân viên, dòng "Máy rửa" phải hiện **ready**.
 4. Bấm **Chạy thử chương trình 1** khi không có xe để xem máy có chạy đúng không.
 

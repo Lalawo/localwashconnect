@@ -23,6 +23,8 @@ public final class ModbusIoDriver implements MachineDriver {
         public int stopCoil = -1, resetCoil = -1;
         public int inRunning = 0, inFault = 1, inPosition = -1, inEstop = -1;
         public int startTimeoutS = 300, doneHoldS = 8;
+        /** Có ngõ vào "xe đúng vị trí": ngõ này báo không còn xe liền ngần ấy giây thì coi là xe đã rời khoang (EXIT-03). */
+        public int exitClearS = 2;
         /** Tự rửa: tên chức năng (WATER, FOAM...) -> số relay. */
         public Map<String, Integer> functionCoils = new java.util.HashMap<>();
         /** Máy nhận tiền giấy: địa chỉ thanh ghi đếm xung (-1 = không có), loại thanh ghi, relay cho phép nhận (-1 = không có). */
@@ -38,6 +40,7 @@ public final class ModbusIoDriver implements MachineDriver {
     private volatile MachineStatus status = MachineStatus.offline("Đang kết nối");
     private int code = MachineStatus.READY;
     private long phaseStart = System.currentTimeMillis();
+    private long clearSince = 0;
     private int expectedS = 0, ackSeq = 0, washes = 0;
     private String activeFunction;
 
@@ -56,7 +59,7 @@ public final class ModbusIoDriver implements MachineDriver {
     }
     @Override public void stop() { if (exec != null) exec.shutdownNow(); client.close(); }
 
-    private void set(int c) { if (code != c) { code = c; phaseStart = System.currentTimeMillis(); } }
+    private void set(int c) { if (code != c) { code = c; phaseStart = System.currentTimeMillis(); clearSince = 0; } }
 
     private synchronized void poll() {
         MachineStatus next;
@@ -82,7 +85,14 @@ public final class ModbusIoDriver implements MachineDriver {
             } else if (code == MachineStatus.WASHING) {
                 if (!running) { washes++; set(MachineStatus.DONE); }
             } else if (code == MachineStatus.DONE) {
-                if (elapsed > cfg.doneHoldS) set(MachineStatus.READY);
+                // Có ngõ "xe đúng vị trí": giữ HOÀN TẤT tới khi ngõ này báo không còn xe liền exitClearS giây (xe đã rời khoang).
+                // Không có ngõ này: về SẴN SÀNG theo giờ đặt sẵn, và sensesExit() = false để kiosk không coi đó là giờ xe ra.
+                if (inPos != null) {
+                    long now = System.currentTimeMillis();
+                    if (inPos) clearSince = 0;
+                    else if (clearSince == 0) clearSince = now;
+                    if (clearSince > 0 && now - clearSince >= cfg.exitClearS * 1000L) set(MachineStatus.READY);
+                } else if (elapsed > cfg.doneHoldS) set(MachineStatus.READY);
             } else if (running) set(MachineStatus.WASHING); // có người bấm tay tại tủ
 
             int remaining = code == MachineStatus.WASHING
@@ -147,6 +157,9 @@ public final class ModbusIoDriver implements MachineDriver {
     }
 
     @Override public boolean supportsCash() { return cfg.cashCounterReg >= 0; }
+
+    /** Chỉ biết xe ra khi có nối ngõ vào "xe đúng vị trí" (EXIT-03). */
+    @Override public boolean sensesExit() { return cfg.inPosition >= 0; }
 
     @Override public synchronized void setCashEnabled(boolean on) throws Exception {
         if (cfg.cashEnableCoil >= 0) client.writeCoil(cfg.cashEnableCoil, on);

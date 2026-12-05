@@ -36,4 +36,10 @@ public interface MachineDriver {
 
     /** Mở hoặc khóa khe nhận tiền. Chỉ mở khi phiên đang chờ trả tiền. */
     void setCashEnabled(boolean on) throws Exception;
+
+    /**
+     * Rửa tự động: HOÀN TẤT có kéo dài tới khi xe rời khoang không, tức là lúc máy về SẴN SÀNG là lúc xe ra (EXIT-02).
+     * false khi HOÀN TẤT chỉ kết thúc theo giờ đặt sẵn: kiosk không được coi đó là giờ xe ra (EXIT-03).
+     */
+    default boolean sensesExit() { return true; }
 }

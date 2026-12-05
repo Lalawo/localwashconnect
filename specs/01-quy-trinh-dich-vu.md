@@ -138,4 +138,4 @@ Super Admin, Đối tác, Nhân viên trạm, hàng đợi, hoàn tiền) là vi
 | 06A Tự rửa 5 bước | Đếm giờ từng công đoạn theo quy trình WashConnect gửi, bật tắt nước và xà phòng, khách bấm xong công đoạn thủ công | Nhánh B |
 | 06B Rửa tự động | Đưa xe vào vị trí, các công đoạn của máy. Chỉ đánh dấu xong công đoạn khi máy báo (AUTO-04) | Nhánh A |
 | 07 Hoàn tất | Màn hình cảm ơn, đánh giá sao | A3, A4, B |
-| 08 Xe ra | Rửa tự động: chờ máy báo xe rời khoang, gửi giờ xe ra thật về WashConnect, rồi mới bán lượt mới. Tự rửa: giờ xe ra lấy từ camera cổng ra nếu có | A3 |
+| 08 Xe ra | Rửa tự động: chờ máy báo xe rời khoang, gửi giờ xe ra thật về WashConnect, rồi mới bán lượt mới. Máy chỉ có nút bấm thì cần nối cảm biến "xe đúng vị trí" mới biết xe ra, không có thì kiosk không đoán giờ xe ra. Tự rửa: giờ xe ra lấy từ camera cổng ra nếu có | A3, EXIT-03 |

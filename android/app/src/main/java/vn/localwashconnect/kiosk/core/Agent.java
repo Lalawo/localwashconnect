@@ -798,7 +798,10 @@ public final class Agent {
                 "washModel", data.optString("washModel"), "recovered", data.optBoolean("recovered")), at);
         store.audit("session", sid + " rửa xong");
         // Bước xe ra (EXIT-01, EXIT-02): máy giữ HOÀN TẤT tới khi xe rời khoang rồi mới về SẴN SÀNG.
-        if (machine.online && machine.state == MachineStatus.DONE) {
+        // Máy không biết xe ra lúc nào (EXIT-03): không theo dõi, không đoán giờ xe ra.
+        if (!driver.sensesExit()) {
+            store.audit("session", "máy không báo xe ra, không ghi giờ xe ra của lượt " + visitIdOrNull());
+        } else if (machine.online && machine.state == MachineStatus.DONE) {
             exitWait = J.o("visitId", visitIdOrNull(), "sid", sid, "since", at);
             store.putString("exit_wait", exitWait.toString());
         } else if (machine.online && machine.state == MachineStatus.READY && !data.optBoolean("recovered")) {

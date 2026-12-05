@@ -121,8 +121,12 @@ Dùng một module relay/I-O Modbus TCP (ví dụ Advantech ADAM-6050/6060, Moxa
 - **Ngõ vào số (FC02):** "máy đang chạy" (bắt buộc), "máy lỗi" (bắt buộc), "xe đúng vị trí" và "dừng khẩn" (nếu có).
 - Tùy chọn: relay "dừng" và relay "reset lỗi".
 
-Với cách này máy không báo bước rửa, kiosk hiện đồng hồ đếm theo thời lượng gói. Tín hiệu "máy đang chạy" phải giữ mức 1
-cho tới khi **xe đã ra** thì kiosk mới không bán chồng lượt.
+Với cách này máy không báo bước rửa, kiosk hiện đồng hồ đếm theo thời lượng gói.
+
+**Biết lúc xe ra (nên có):** nối ngõ vào **"xe đúng vị trí"** với một cảm biến báo mức 1 khi còn xe trong khu rửa. Rửa xong, kiosk
+giữ trạng thái HOÀN TẤT tới khi ngõ này về 0 liền 2 giây, rồi mới bán lượt mới và gửi giờ xe ra về WashConnect. Không nối ngõ này
+thì kiosk không biết xe ra lúc nào: tín hiệu "máy đang chạy" phải giữ mức 1 cho tới khi **xe đã ra** thì kiosk mới không bán chồng
+lượt, và kiosk không gửi giờ xe ra (không đoán giờ).
 
 **Khoang tự rửa qua module relay:** mỗi chức năng một relay (relay đóng thì bơm hoặc van của chức năng đó chạy). Khai báo trong
 kiosk dạng `chức năng:relay`, ví dụ `WATER:4,FOAM:5`. Kiosk chỉ bán gói tự rửa mà mọi chức năng cần dùng đều đã khai báo.
