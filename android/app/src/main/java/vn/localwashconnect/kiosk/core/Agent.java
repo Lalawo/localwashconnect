@@ -33,6 +33,8 @@ public final class Agent {
         CANCELLED = "CANCELLED", FAULTED = "FAULTED", ABANDONED = "ABANDONED", ERROR = "ERROR";
     // ----- Hình thức rửa (cùng mã với WashConnect) -----
     public static final String SELF_WASH = "SELF_WASH", AUTOMATIC_WASH = "AUTOMATIC_WASH";
+    /** Sự kiện báo xe của lượt vừa rửa đã ra khỏi khoang (bước 08 của quy trình vận hành, EXIT-02). */
+    public static final String EXIT_EVENT = "vehicle.exited";
 
     public interface Hooks {
         /** Lệnh từ xa restart_app. */
@@ -76,6 +78,8 @@ public final class Agent {
     private long machineOfflineSince;
     private final long bootMono;
     private boolean recovering = false;
+    /** Rửa tự động xong mà máy còn giữ HOÀN TẤT: xe của lượt này chưa ra khỏi khoang. Lưu lại để qua được khởi động lại. */
+    private JSONObject exitWait;
 
     private String sid;                 // phiên hiện tại
     private String state;
@@ -161,6 +165,7 @@ public final class Agent {
             } catch (Exception e) { savedWallOffset = null; }
             JSONObject saved = J.parse(store.getString("config", null));
             if (saved != null) applyConfig(saved, false);
+            exitWait = J.parse(store.getString("exit_wait", null));
             JSONObject open = store.openSession();
             if (open != null) {
                 sid = open.optString("id");
@@ -769,6 +774,47 @@ public final class Agent {
             J.o("sessionSeq", data.optInt("seq"), "counters", J.o("washes", machine.washCounter),
                 "washModel", data.optString("washModel"), "recovered", data.optBoolean("recovered")), at);
         store.audit("session", sid + " rửa xong");
+        // Bước xe ra (EXIT-01, EXIT-02): máy giữ HOÀN TẤT tới khi xe rời khoang rồi mới về SẴN SÀNG.
+        if (machine.online && machine.state == MachineStatus.DONE) {
+            exitWait = J.o("visitId", visitIdOrNull(), "sid", sid, "since", at);
+            store.putString("exit_wait", exitWait.toString());
+        } else if (machine.online && machine.state == MachineStatus.READY && !data.optBoolean("recovered")) {
+            // Máy về SẴN SÀNG ngay (không giữ HOÀN TẤT): xe vừa rời khoang, ngay lúc kiosk thấy.
+            exitWait = J.o("visitId", visitIdOrNull(), "sid", sid, "since", at);
+            vehicleExited(at);
+        }
+    }
+
+    /**
+     * Theo dõi xe của lượt vừa rửa xong rời khoang. Chỉ ghi giờ xe ra khi chính kiosk thấy máy chuyển từ HOÀN TẤT sang
+     * SẴN SÀNG. Không thấy (mất kết nối, khởi động lại, máy qua trạng thái lỗi) thì bỏ, không đoán giờ.
+     */
+    private void watchExit(MachineStatus prev, MachineStatus st) {
+        if (exitWait == null || !st.online || st.state == MachineStatus.DONE) return;
+        if (st.state == MachineStatus.FAULT || st.state == MachineStatus.ESTOP || st.state == MachineStatus.MAINTENANCE) return;
+        if (prev.online && prev.state == MachineStatus.DONE && st.state == MachineStatus.READY) vehicleExited(srv());
+        else {
+            store.audit("session", "không ghi giờ xe ra của lượt " + J.str(exitWait, "visitId") + ": kiosk không thấy máy chuyển từ hoàn tất sang sẵn sàng");
+            clearExitWait();
+        }
+    }
+
+    private void vehicleExited(long at) {
+        String vid = J.str(exitWait, "visitId");
+        long waited = Math.max(0, (at - exitWait.optLong("since", at)) / 1000);
+        if (vid != null) emitAt(EXIT_EVENT, vid, "info", null, "Xe đã ra khỏi khu rửa",
+            J.o("source", "machine", "waitedSeconds", waited), at);
+        store.audit("session", "xe của lượt " + vid + " đã ra khỏi khoang sau " + waited + " giây");
+        if (sid != null && sid.equals(J.str(exitWait, "sid")) && data != null) {
+            J.put(data, "exitedAt", iso(at));
+            persist(state, "xe đã ra");
+        }
+        clearExitWait();
+    }
+
+    private void clearExitWait() {
+        exitWait = null;
+        store.putString("exit_wait", "");
     }
 
     private void fault(String reason, String message) {
@@ -1290,6 +1336,7 @@ public final class Agent {
         MachineStatus prev = machine;
         machine = st;
         machineSeen = true;
+        watchExit(prev, st);
         if (prev.online && !st.online) {
             machineOfflineSince = mono();
             emit("plc.offline", visitIdOrNull(), "error", null, st.offlineReason, null);
@@ -1326,6 +1373,7 @@ public final class Agent {
             case MachineStatus.FAULT: return "machine_fault";
             case MachineStatus.ESTOP: return "estop";
             case MachineStatus.MAINTENANCE: return "maintenance";
+            case MachineStatus.DONE: return "exit_pending";   // xe vừa rửa chưa ra khỏi khoang (EXIT-01)
             default: return "machine_busy";
         }
         if (mono() - lastBackendOk > set.backendOfflineS * 1000L) return "backend_offline";
@@ -1348,7 +1396,7 @@ public final class Agent {
         else if (sid != null || (machine.online && machine.state != MachineStatus.READY)) status = "busy";
         else status = "online";
         final JSONObject body = J.o("status", status, "machineState", selfWashing() ? "washing" : machine.heartbeatState(),
-            "currentVisitId", visitIdOrNull(),
+            "currentVisitId", idValue(visitIdOrNull()),
             "softwareVersion", set.softwareVersion, "uptimeSeconds", (mono() - bootMono) / 1000,
             "outboxPending", store.outboxCount(), "sentAt", iso(srv()),
             "metrics", J.o("driver", driver.name(), "plcError", machine.errorCode, "salesBlock", salesBlockReason(),
@@ -1412,10 +1460,18 @@ public final class Agent {
         inflightFlush = true;
         net.execute(() -> {
             JSONArray arr = new JSONArray();
-            for (JSONObject e : evs) arr.put(e);
+            for (JSONObject e : evs) {
+                // Sự kiện do bản cũ xếp hàng có visitId dạng chuỗi: máy chủ chỉ nhận số nguyên.
+                Object v = e.opt("visitId");
+                if (v instanceof String) J.put(e, "visitId", idValue((String) v));
+                arr.put(e);
+            }
             JSONArray res = null;
             try { res = backend.postEvents(arr); } catch (ApiException e) {
                 if (!e.isNetwork()) log.warn("Gửi sự kiện bị từ chối: " + e.getMessage());
+                // Cả lô bị từ chối (400, ví dụ máy chủ chưa biết một loại sự kiện): gửi lại từng sự kiện một,
+                // để một sự kiện lỗi không chặn cả hàng đợi (EVT-02).
+                if (e.status == 400) res = postOneByOne(evs);
             }
             final JSONArray fr = res;
             post(() -> {
@@ -1430,6 +1486,22 @@ public final class Agent {
                 }
             });
         });
+    }
+
+    /** Chạy trên luồng mạng. Sự kiện vẫn bị 400 khi gửi một mình thì coi như bị từ chối: ghi nhật ký rồi bỏ, không gửi lại. */
+    private JSONArray postOneByOne(List<JSONObject> evs) {
+        JSONArray out = new JSONArray();
+        for (JSONObject e : evs) {
+            try {
+                JSONArray r = backend.postEvents(J.arr(e));
+                for (int i = 0; i < r.length(); i++) out.put(r.opt(i));
+            } catch (ApiException x) {
+                if (x.status != 400) break;   // mất mạng hoặc máy chủ lỗi: lần sau gửi lại phần còn lại
+                log.warn("Máy chủ không nhận sự kiện " + e.optString("type") + ": " + x.getMessage());
+                out.put(J.o("eventId", e.optString("eventId"), "status", "rejected", "error", "INVALID_BODY"));
+            }
+        }
+        return out.length() == 0 ? null : out;
     }
 
     // ----- ANPR: hỏi biển số camera vừa đọc, chỉ khi kiosk đang rảnh và mở bán -----
@@ -1541,7 +1613,7 @@ public final class Agent {
     private void emitAt(String type, String visitId, String severity, String errorCode, String message, JSONObject d, long at) {
         String id = UUID.randomUUID().toString();
         JSONObject e = J.o("eventId", id, "type", type, "occurredAt", iso(at), "severity", severity);
-        if (visitId != null) J.put(e, "visitId", visitId);
+        if (visitId != null) J.put(e, "visitId", idValue(visitId));
         if (errorCode != null) J.put(e, "errorCode", errorCode);
         if (message != null) J.put(e, "message", message);
         if (d != null) J.put(e, "data", d);
@@ -1552,6 +1624,12 @@ public final class Agent {
     // Tiện ích
     // =====================================================================
     private String visitId() { return data == null ? null : J.str(data, "visitId"); }
+
+    /** Mã lượt gửi lên máy chủ là số nguyên (hợp đồng API: visitId kiểu integer). Chuỗi số thì đổi sang số, null giữ null. */
+    static Object idValue(String id) {
+        if (id == null) return null;
+        try { return Long.parseLong(id.trim()); } catch (NumberFormatException e) { return id; }
+    }
     private String visitIdOrNull() { return sid == null ? null : visitId(); }
     private JSONObject payment() { JSONObject p = data == null ? null : data.optJSONObject("payment"); return p == null ? new JSONObject() : p; }
 
@@ -1692,6 +1770,10 @@ public final class Agent {
             }
             if (isTerminal(state)) J.put(s, "resultLeftS", Math.max(0, resultScreenS(state) - (now - stateSince) / 1000));
             if (COMPLETED.equals(state) && data.has("selfOutcome")) J.put(s, "endedBy", "staff".equals(data.optString("selfOutcome")) ? "staff" : null);
+            if (COMPLETED.equals(state) && !self) {
+                if (exitWait != null && sid.equals(J.str(exitWait, "sid"))) J.put(s, "exitPending", true);
+                if (data.has("exitedAt")) J.put(s, "exited", true);
+            }
             J.put(snap, "session", s);
         }
         return snap;

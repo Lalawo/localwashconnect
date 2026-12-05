@@ -35,6 +35,8 @@ public final class PlcSimulator implements RegisterIo {
     private boolean carNeverArrives = false;
     /** false: giả một máy không báo công đoạn đang chạy (thanh ghi STAGE_INDEX luôn 0), như máy chỉ có nút bấm. */
     private volatile boolean reportsStage = true;
+    /** true: rửa xong thì xe đứng yên trong khoang, máy giữ HOÀN TẤT tới khi gọi carLeaves(). */
+    private volatile boolean holdDone = false;
     private int washes = 0;
     private long lastTick = System.currentTimeMillis();
     // Khoang tự rửa
@@ -81,6 +83,12 @@ public final class PlcSimulator implements RegisterIo {
     }
     public synchronized void setCarNeverArrives(boolean v) { carNeverArrives = v; }
     public void setReportsStage(boolean v) { reportsStage = v; }
+    public void setHoldDone(boolean v) { holdDone = v; }
+    /** Xe đang đứng trong khoang sau khi rửa xong lái ra: máy về SẴN SÀNG. */
+    public synchronized void carLeaves() {
+        holdDone = false;
+        if (ir[0] == MachineStatus.DONE) { ir[3] = 0; setState(MachineStatus.READY); }
+    }
 
     /** Khách đút một tờ tiền. Trả false nếu khe đang khóa (máy trả lại tờ tiền). */
     public synchronized boolean insertNote(int amountVnd) {
@@ -187,7 +195,7 @@ public final class PlcSimulator implements RegisterIo {
             if (phaseT >= total) { finishWash(); return; }
             ir[1] = reportsStage ? index : 0;
             ir[2] = (int) Math.ceil(total - phaseT);
-        } else if (st == MachineStatus.DONE && phaseT > 8) {
+        } else if (st == MachineStatus.DONE && phaseT > 8 && !holdDone) {
             ir[3] = 0; setState(MachineStatus.READY);
         }
         ir[RegisterDriver.IR_COUNTERS] = washes & 0xffff;

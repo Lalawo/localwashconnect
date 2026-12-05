@@ -232,7 +232,7 @@
     var CASH = { staff: true, acceptor: true };
     var modelsOn = [SELF, AUTO];   // trạm thử bán cả hai hình thức; bảng "Tình huống thử" đổi được
 
-    var m = { state: 'ready', errorCode: 0, estop: false, t0: now(), plan: null, noCar: false, test: false, fn: null };
+    var m = { state: 'ready', errorCode: 0, estop: false, t0: now(), plan: null, noCar: false, holdCar: false, test: false, fn: null };
     var s = null;           // lượt đang diễn ra
     var paused = false;
     var detected = null;    // biển số camera vừa đọc
@@ -244,6 +244,8 @@
     var history = [];
     var audit = [];
     var fnLog = [];         // nhật ký bật/tắt thiết bị tự rửa, ví dụ WATER, OFF, FOAM, OFF
+    var exitWait = null;    // rửa tự động xong mà xe chưa ra khỏi khoang (máy giữ trạng thái xong)
+    var exits = [];         // giờ xe ra kiosk đã gửi về WashConnect (vehicle.exited)
     var strayCash = 0;      // tiền giấy vào khi không có lượt nào chờ trả
     var notice = null, noticeAt = 0;
     var pinFails = 0, pinLockedUntil = 0;
@@ -320,9 +322,20 @@
       if (paused) return 'paused';
       if (m.estop || m.state === 'estop') return 'estop';
       if (m.state === 'fault') return 'machine_fault';
+      if (m.state === 'done') return 'exit_pending';   // xe vừa rửa chưa ra khỏi khoang
       if (m.state !== 'ready') return 'machine_busy';
       if (!sellable().length) return 'no_packages';
       return null;
+    }
+    /** Máy về sẵn sàng sau khi xe rời khoang. Kiosk ghi giờ xe ra của lượt vừa rửa và gửi về WashConnect. */
+    function carLeft(t) {
+      if (m.state === 'done') setMachine('ready');
+      if (!exitWait) return;
+      var waited = Math.round((t - exitWait.since) / 1000);
+      exits.push({ visitId: exitWait.visitId, at: new Date(t).toISOString(), waitedSeconds: waited });
+      log('Xe đã ra khỏi khu rửa sau ' + waited + ' giây: kiosk gửi giờ xe ra về WashConnect (vehicle.exited)');
+      if (s && s.visitId === exitWait.visitId) s.exitedAt = t;
+      exitWait = null;
     }
     function machineBad() { return m.state === 'fault' || m.state === 'estop'; }
     function faultSession() { s.errorCode = m.errorCode; closeSession('FAULTED', m.state === 'estop' ? 'estop' : 'machine_error', T.failS); }
@@ -354,7 +367,7 @@
       if (detected && t - detected.at > T.anprMaxAgeS * 1000) detected = null;
       // Máy rửa
       if (m.state === 'washing' && washPos().t >= planTotal(m.plan)) { m.test = false; setMachine('done'); }
-      if (m.state === 'done' && t - m.t0 >= T.doneToReadyMs && (!s || s.state !== 'WASHING')) setMachine('ready');
+      if (m.state === 'done' && !m.holdCar && t - m.t0 >= T.doneToReadyMs && (!s || s.state !== 'WASHING')) carLeft(t);
       // Lượt rửa
       while (s && guard++ < 12) {
         var state = s.state, age = t - s.t0;
@@ -408,7 +421,12 @@
           if (out) finishSelf(out); else break;
         } else if (state === 'WASHING') {
           if (machineBad()) faultSession();
-          else if (m.state === 'done' || m.state === 'ready') closeSession('COMPLETED', null, T.doneS);
+          else if (m.state === 'done' || m.state === 'ready') {
+            var carIn = m.state === 'done';
+            closeSession('COMPLETED', null, T.doneS);
+            exitWait = { visitId: s.visitId, since: t };
+            if (!carIn) carLeft(t);
+          }
           else break;
         } else if (s.resultUntil && t >= s.resultUntil) {
           s = null;
@@ -455,6 +473,10 @@
       }
       if (s.resultUntil) o.resultLeftS = Math.max(0, Math.ceil((s.resultUntil - t) / 1000));
       if (s.state === 'COMPLETED' && s.endedBy) o.endedBy = s.endedBy;
+      if (s.state === 'COMPLETED' && !self) {
+        if (exitWait && exitWait.visitId === s.visitId) o.exitPending = true;
+        if (s.exitedAt) o.exited = true;
+      }
       return o;
     }
 
@@ -733,6 +755,15 @@
         step(); return '';
       },
       noCar: function (on) { m.noCar = !!on; log('GIẢ LẬP: ' + (on ? 'xe sẽ không vào vị trí' : 'xe vào vị trí bình thường')); return ''; },
+      /** Rửa xong xe vẫn đứng trong khoang: máy giữ trạng thái xong tới khi bấm "Xe đã ra". */
+      holdCar: function (on) { m.holdCar = !!on; log('GIẢ LẬP: ' + (on ? 'rửa xong xe chưa ra, chờ bấm "Xe đã ra"' : 'rửa xong xe ra ngay')); return ''; },
+      carLeaves: function () {
+        step();
+        m.holdCar = false;
+        if (m.state !== 'done') return 'Không có xe nào vừa rửa xong đang đứng trong khoang.';
+        carLeft(now()); return '';
+      },
+      exits: function () { return exits.slice(); },
       reset: function () {
         step();
         if (m.estop) return 'Nút dừng khẩn còn đang bấm. Hãy nhả nút trước.';
@@ -753,6 +784,7 @@
         return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null,
           washModel: s ? s.washModel : null, method: s ? s.method : null, cashInserted: s ? s.cashInserted : 0, gateOpen: gateOpen(),
           plateNumber: s ? s.plateNumber : null, owner: s ? s.owner : null, ownerInfo: ownerMode(),
+          holdCar: !!m.holdCar, exitPending: !!exitWait, exits: exits.length,
           'function': m.fn, functionLog: fnLog.slice(), strayCash: strayCash, models: modelsOn.slice() };
       }
     };
@@ -792,7 +824,7 @@
     doc.body.appendChild(panel);
     var msg = '';
     // Việc làm được và thấy ngay trên màn hình kiosk thì đóng bảng lại cho dễ nhìn.
-    var CLOSE_AFTER = { detectKnown: 1, detectNew: 1, detectUnsure: 1, pay: 1, note20: 1, note50: 1, expireQr: 1, skipWash: 1, skipStage: 1, expireStart: 1, staffCompleteStage: 1, staffExtendStage: 1, fault: 1, estopOn: 1 };
+    var CLOSE_AFTER = { carLeaves: 1, detectKnown: 1, detectNew: 1, detectUnsure: 1, pay: 1, note20: 1, note50: 1, expireQr: 1, skipWash: 1, skipStage: 1, expireStart: 1, staffCompleteStage: 1, staffExtendStage: 1, fault: 1, estopOn: 1 };
 
     function draw() {
       var i = sim.test.info();
@@ -825,7 +857,10 @@
         '<button data-t="staffExtendStage">Nhân viên gia hạn công đoạn thêm 30 giây</button></div>' +
         '<h3>Rửa tự động</h3><div class="grid">' +
         '<button class="quiet" data-t="skipWash">Tua nhanh tới cuối chu trình rửa</button>' +
-        (i.noCar ? '<button data-t="noCarOff">Cho xe vào vị trí bình thường</button>' : '<button class="quiet" data-t="noCarOn">Xe không vào vị trí (chờ 20 giây thay vì 5 phút)</button>') + '</div>' +
+        (i.noCar ? '<button data-t="noCarOff">Cho xe vào vị trí bình thường</button>' : '<button class="quiet" data-t="noCarOn">Xe không vào vị trí (chờ 20 giây thay vì 5 phút)</button>') +
+        (i.machine === 'done' ? '<button class="ok" data-t="carLeaves">Xe đã ra khỏi khu rửa</button>'
+          : i.holdCar ? '<button data-t="holdCarOff">Rửa xong xe ra ngay</button>'
+          : '<button class="quiet" data-t="holdCarOn">Rửa xong xe chưa ra (chờ bấm "Xe đã ra")</button>') + '</div>' +
         '<h3>Sự cố</h3><div class="grid">' +
         '<button class="bad" data-t="fault">Máy báo lỗi</button>' +
         (i.estop ? '<button data-t="estopOff">Nhả nút dừng khẩn</button>' : '<button class="bad" data-t="estopOn">Bấm nút dừng khẩn</button>') +
@@ -847,6 +882,7 @@
       if (t === 'staff') { close(); if (root.KioskUI) root.KioskUI.openStaff(); return; }
       var r = t === 'estopOn' ? sim.test.estop(true) : t === 'estopOff' ? sim.test.estop(false)
         : t === 'noCarOn' ? sim.test.noCar(true) : t === 'noCarOff' ? sim.test.noCar(false)
+        : t === 'holdCarOn' ? sim.test.holdCar(true) : t === 'holdCarOff' ? sim.test.holdCar(false)
         : t === 'note20' ? sim.test.insertNote(20000) : t === 'note50' ? sim.test.insertNote(50000)
         : t.indexOf('models_') === 0 ? sim.test.setModels(t.slice(7))
         : t.indexOf('owner_') === 0 ? sim.test.setOwnerInfo(t.slice(6)) : sim.test[t]();

@@ -53,6 +53,24 @@ public final class DemoBackend implements Backend {
     public final List<JSONObject> received = Collections.synchronizedList(new ArrayList<>());
     /** Tiền giấy báo về mà không gắn được với lượt nào đang chờ trả. */
     public volatile int unassignedCash = 0;
+    /**
+     * Kiểm thử hợp đồng: khác null thì ghi lại mọi yêu cầu kiosk gửi lên, dạng {op, body} (body đúng như HttpBackend sẽ gửi).
+     * Mặc định tắt để kiosk chạy thử lâu không tốn bộ nhớ.
+     */
+    public volatile List<JSONObject> requestLog = null;
+    /**
+     * Giả máy chủ chỉ biết các loại sự kiện này (null = biết hết). Như máy chủ thật: một sự kiện lạ làm cả lô bị 400.
+     */
+    public volatile java.util.Set<String> knownEventTypes = null;
+
+    private void record(String op, Object body) {
+        List<JSONObject> l = requestLog;
+        if (l == null) return;
+        try {
+            Object b = body instanceof JSONObject ? new JSONObject(body.toString()) : body instanceof JSONArray ? new JSONArray(body.toString()) : body;
+            l.add(new JSONObject().put("op", op).put("body", b == null ? JSONObject.NULL : b));
+        } catch (JSONException ignored) { }
+    }
 
     @Override public boolean isDemo() { return true; }
 
@@ -103,6 +121,7 @@ public final class DemoBackend implements Backend {
     @Override public synchronized JSONObject getLatestPlate(int maxAgeSeconds) throws ApiException {
         net();
         if (!anprSupported) throw new ApiException("Not found", 404, "NOT_FOUND");
+        try { record("anprLatest", new JSONObject().put("maxAgeSeconds", maxAgeSeconds)); } catch (JSONException ignored) { }
         return detection;
     }
 
@@ -260,6 +279,7 @@ public final class DemoBackend implements Backend {
 
     @Override public JSONObject heartbeat(JSONObject body) throws ApiException {
         net();
+        record("heartbeat", body);
         try {
             return new JSONObject().put("serverTime", iso(System.currentTimeMillis())).put("configVersion", configVersion())
                 .put("pendingCommands", 0).put("saleEnabled", saleEnabled);
@@ -295,6 +315,7 @@ public final class DemoBackend implements Backend {
         try {
             for (JSONObject v : visits.values()) if (key.equals(v.optString("_key"))) return v;
             lastCreateBody = body;
+            record("createVisit", body);
             if (!saleEnabled) throw new ApiException("Trạm đang tạm ngưng bán", 409, "SALES_DISABLED");
             // Biển số của lượt: biển camera đọc nếu khách giữ nguyên, nếu không thì biển khách nhập.
             String anprId = J.str(body, "anprEventId");
@@ -376,6 +397,7 @@ public final class DemoBackend implements Backend {
 
     @Override public synchronized JSONObject createPaymentIntent(String id, String method, String key) throws ApiException {
         net();
+        record("paymentIntent", HttpBackend.intentBody(method));
         JSONObject v = find(id);
         try {
             boolean cash = "cash".equals(method);
@@ -403,6 +425,7 @@ public final class DemoBackend implements Backend {
 
     @Override public synchronized JSONObject cancelVisit(String id, String reason, String key) throws ApiException {
         net();
+        record("cancelVisit", HttpBackend.cancelBody(reason));
         JSONObject v = find(id);
         try {
             if ("paid".equals(v.getJSONObject("order").getString("paymentStatus")))
@@ -461,6 +484,11 @@ public final class DemoBackend implements Backend {
 
     @Override public JSONArray postEvents(JSONArray events) throws ApiException {
         net();
+        record("events", HttpBackend.eventsBody(events));
+        java.util.Set<String> known = knownEventTypes;
+        for (int i = 0; known != null && i < events.length(); i++)
+            if (!known.contains(events.optJSONObject(i).optString("type")))
+                throw new ApiException("events." + i + ".type: Invalid enum value", 400, "INVALID_BODY");
         JSONArray r = new JSONArray();
         for (int i = 0; i < events.length(); i++) {
             JSONObject e = events.optJSONObject(i);
@@ -497,10 +525,21 @@ public final class DemoBackend implements Backend {
             }
             return null;
         }
+        if (Agent.EXIT_EVENT.equals(type)) {
+            // Như máy chủ thật (Washconnect 26cd09b): giờ xe ra chỉ dời về sau, không bao giờ sớm hơn.
+            if (!e.has("visitId") || e.isNull("visitId")) return "VISIT_REQUIRED";
+            if (v == null) return "VISIT_NOT_FOUND";
+            if (!"exited".equals(v.optString("status"))) return "VISIT_NOT_FINISHED";
+            String at = e.optString("occurredAt");
+            if (!v.has("exitedAt") || at.compareTo(v.optString("exitedAt")) > 0) v.put("exitedAt", at);
+            v.put("_machineExits", v.optInt("_machineExits") + 1);
+            return null;
+        }
         if (v == null) return null;
         if ("wash.started".equals(type)) v.put("status", "washing");
         if (type.matches("wash\\.(completed|faulted|abandoned)")) {
             v.put("status", "exited");
+            if (!v.has("exitedAt")) v.put("exitedAt", e.optString("occurredAt"));
             JSONArray steps = v.optJSONArray("steps");
             for (int i = 0; "wash.completed".equals(type) && steps != null && i < steps.length(); i++) {
                 JSONObject s = steps.getJSONObject(i);
@@ -544,5 +583,8 @@ public final class DemoBackend implements Backend {
         while (!commands.isEmpty()) a.put(commands.poll());
         return a;
     }
-    @Override public void ackCommand(String id, String status, String message) { acks.add(id + ":" + status); }
+    @Override public void ackCommand(String id, String status, String message) {
+        record("ackCommand", HttpBackend.ackBody(status, message));
+        acks.add(id + ":" + status);
+    }
 }

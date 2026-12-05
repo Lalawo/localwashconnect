@@ -471,3 +471,36 @@ test('WEB-05: hủy sau khi đã đút một phần tiền: lượt hủy, số 
   assert.deepEqual([info.sessions[0].state, info.sessions[0].cashInserted, info.sessions[0].paidMethod], ['CANCELLED', 20000, '']);
   assert.ok(info.audit.some((line) => line.includes('20000') && line.includes('ghi có')), 'nhật ký ghi số tiền phải trả lại hoặc ghi có cho khách');
 });
+
+test('WEB-07: rửa tự động xong mà xe chưa ra thì không bán lượt mới; xe ra thì ghi giờ xe ra', () => {
+  const r = rig();
+  assert.equal(r.sim.test.holdCar(true), '');
+  r.toWashing();
+  assert.equal(r.sim.test.skipWash(), '');
+  const done = r.wait(2000).session;
+  assert.equal(done.state, 'COMPLETED');
+  assert.equal(done.exitPending, true, 'màn hình cảm ơn biết xe chưa ra');
+  const idle = r.wait(26000);
+  assert.equal(idle.session, undefined);
+  assert.equal(idle.salesOpen, false);
+  assert.equal(idle.blockReason, 'exit_pending');
+  assert.equal(r.sim.bridge.select('BASIC', '[]', 'vietqr', '', ''), 'exit_pending');
+  assert.equal(r.sim.test.exits().length, 0);
+  assert.equal(r.sim.test.carLeaves(), '');
+  const open = r.snap();
+  assert.equal(open.salesOpen, true);
+  const ex = r.sim.test.exits();
+  assert.equal(ex.length, 1);
+  assert.ok(ex[0].waitedSeconds >= 26, 'đã chờ xe ra hơn 26 giây');
+});
+
+test('WEB-07: xe ra ngay lúc màn hình cảm ơn còn hiện thì màn hình báo xe đã ra', () => {
+  const r = rig();
+  r.toWashing();
+  assert.equal(r.sim.test.skipWash(), '');
+  assert.equal(r.wait(2000).session.state, 'COMPLETED');
+  const s = r.wait(3000).session;
+  assert.equal(s.exited, true);
+  assert.equal(s.exitPending, undefined);
+  assert.equal(r.sim.test.exits().length, 1);
+});

@@ -54,7 +54,7 @@ Kiosk không bao giờ tự coi là đã trả, kể cả khi đã đếm đủ 
 | --- | --- | --- | --- | --- |
 | A1 | **Xe vào buồng rửa** | Khách | Kiosk gửi cho máy danh sách công đoạn kèm số giây của từng công đoạn (lấy từ quy trình), rồi ra lệnh chạy. Màn hình báo Tiến, Dừng, Lùi theo cảm biến của máy | `washing` (công đoạn "Đưa xe vào vị trí") |
 | A2 | **Chu trình rửa** | Máy | Máy chạy lần lượt các công đoạn, ví dụ Xịt nước, Xịt xà phòng, Chổi quay, Xịt nước lần cuối. Kiosk hiện công đoạn đang chạy và thời gian còn lại, báo máy chủ mỗi khi máy sang công đoạn mới | `washing` |
-| A3 | **Máy báo xong, xe ra** | Máy, khách | **Máy báo xong là lượt đóng.** Không có bước nhân viên xác nhận xe ra. Camera ra (nếu có) chỉ ghi giờ xe rời | `exited` (completed) |
+| A3 | **Máy báo xong, xe ra** | Máy, khách | **Máy báo xong là lượt đóng.** Không có bước nhân viên xác nhận xe ra. Máy giữ trạng thái xong tới khi xe rời khoang: màn hình mời khách lái xe ra, kiosk chưa bán lượt mới ("Xe phía trước đang ra khỏi khu rửa"). Máy về sẵn sàng thì kiosk gửi giờ xe ra thật (`vehicle.exited`) | `exited` (completed), giờ xe ra cập nhật khi xe rời khoang |
 | A4 | Đánh giá | Khách | Mời đánh giá 1 đến 5 sao, hiện hotline | giữ `exited`, thêm số sao |
 
 ## Nhánh B: Tự rửa

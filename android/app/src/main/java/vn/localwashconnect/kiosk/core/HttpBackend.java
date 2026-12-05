@@ -121,22 +121,16 @@ public final class HttpBackend implements Backend {
         return obj(call("GET", "/device/visits/" + enc(id), null, null, null));
     }
     @Override public JSONObject createPaymentIntent(String id, String method, String key) throws ApiException {
-        JSONObject b = new JSONObject();
-        try { b.put("method", method); } catch (Exception ignored) { }
-        return obj(call("POST", "/device/visits/" + enc(id) + "/payment-intents", b, key, null));
+        return obj(call("POST", "/device/visits/" + enc(id) + "/payment-intents", intentBody(method), key, null));
     }
     @Override public JSONObject getPayment(String id) throws ApiException {
         return obj(call("GET", "/device/visits/" + enc(id) + "/payment", null, null, null));
     }
     @Override public JSONObject cancelVisit(String id, String reason, String key) throws ApiException {
-        JSONObject b = new JSONObject();
-        try { b.put("reason", reason); } catch (Exception ignored) { }
-        return obj(call("POST", "/device/visits/" + enc(id) + "/cancel", b, key, null));
+        return obj(call("POST", "/device/visits/" + enc(id) + "/cancel", cancelBody(reason), key, null));
     }
     @Override public JSONArray postEvents(JSONArray events) throws ApiException {
-        JSONObject b = new JSONObject();
-        try { b.put("events", events); } catch (Exception ignored) { }
-        JSONObject r = obj(call("POST", "/device/events", b, null, null));
+        JSONObject r = obj(call("POST", "/device/events", eventsBody(events), null, null));
         JSONArray res = r.optJSONArray("results");
         return res == null ? new JSONArray() : res;
     }
@@ -146,8 +140,16 @@ public final class HttpBackend implements Backend {
         return a == null ? new JSONArray() : a;
     }
     @Override public void ackCommand(String id, String status, String message) throws ApiException {
-        JSONObject b = new JSONObject();
-        try { b.put("status", status); if (message != null) b.put("message", message); } catch (Exception ignored) { }
-        call("POST", "/device/commands/" + enc(id) + "/ack", b, null, null);
+        call("POST", "/device/commands/" + enc(id) + "/ack", ackBody(status, message), null, null);
+    }
+
+    // Thân yêu cầu dựng ở một chỗ, máy chủ giả dùng lại để kiểm thử hợp đồng thấy đúng cái sẽ gửi đi (ContractTest).
+    static JSONObject intentBody(String method) { return J.o("method", method); }
+    static JSONObject cancelBody(String reason) { return reason == null ? new JSONObject() : J.o("reason", reason); }
+    static JSONObject eventsBody(JSONArray events) { return J.o("events", events); }
+    static JSONObject ackBody(String status, String message) {
+        JSONObject b = J.o("status", status);
+        if (message != null) J.put(b, "message", message.length() > 500 ? message.substring(0, 500) : message);
+        return b;
     }
 }

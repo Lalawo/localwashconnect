@@ -67,6 +67,8 @@ Kiosk lấy `steps[]` trả về khi tạo lượt làm **bản chụp quy trìn
 
 Mỗi sự kiện: `{eventId, type, occurredAt, visitId?, severity, errorCode?, message?, data?}`. `occurredAt` là thời điểm việc đó xảy ra tại kiosk, tính theo giờ máy chủ. Máy chủ dùng đúng mốc này để ghi, nên gửi bù sau khi mất mạng vẫn ra lịch sử đúng.
 
+**Kiểu dữ liệu:** `visitId` (và `currentVisitId` của heartbeat) là **số nguyên**. Máy chủ kiểm thân yêu cầu bằng zod: chỉ một trường sai kiểu là **cả lô bị 400** (`INVALID_BODY`), kể cả loại sự kiện máy chủ chưa biết. Kiosk khi đó gửi lại từng sự kiện một và chỉ bỏ sự kiện vẫn bị 400 (EVT-02). `ContractTest` và `tools/check-contract.mjs` kiểm mọi yêu cầu theo đúng bộ kiểm của máy chủ (API-01).
+
 | Loại | Khi nào | `data` |
 | --- | --- | --- |
 | `wash.started` | Rửa tự động: máy bắt đầu rửa. Tự rửa: khách bấm Bắt đầu | `washModel, workflowCode, sessionSeq?, programId?` |
@@ -76,6 +78,7 @@ Mỗi sự kiện: `{eventId, type, occurredAt, visitId?, severity, errorCode?, 
 | `wash.completed` | Lượt xong: máy báo hoàn tất, hoặc công đoạn cuối của tự rửa xong | `washModel, endedBy?` |
 | `wash.faulted`, `wash.abandoned` | Lỗi sau khi đã trả, hoặc khách không vào rửa | `reason` |
 | `cash.inserted` | Máy nhận tiền giấy báo tiền vào | `{amount, noteId}` |
+| `vehicle.exited` | Rửa tự động: kiosk thấy máy chuyển từ HOÀN TẤT về SẴN SÀNG (xe đã rời khoang), gửi sau `wash.completed` của cùng lượt. Máy chủ (commit 26cd09b) dời giờ xe ra của lượt tới mốc này nếu muộn hơn, ghi lịch sử `machine_exit`, không đổi trạng thái. Từ chối: `VISIT_REQUIRED`, `VISIT_NOT_FOUND`, `VISIT_NOT_FINISHED` | `{source: "machine", waitedSeconds}` |
 | `wash.progress, visit.rated, machine.error, machine.estop, machine.recovered, plc.offline, plc.online, kiosk.started, kiosk.config_applied` | Như trước | |
 
 `source` là `device` (đồng hồ của kiosk hoặc tín hiệu của máy) hoặc `customer` (khách bấm).

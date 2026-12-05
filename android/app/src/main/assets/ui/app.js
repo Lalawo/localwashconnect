@@ -58,6 +58,7 @@
     estop: ['Máy đang dừng khẩn cấp', 'Vui lòng liên hệ nhân viên'],
     maintenance: ['Máy đang bảo trì', 'Vui lòng quay lại sau'],
     machine_busy: ['Máy đang rửa', 'Vui lòng chờ xe phía trước rửa xong'],
+    exit_pending: ['Xe phía trước đang ra khỏi khu rửa', 'Vui lòng chờ trong giây lát rồi chạy xe vào'],
     backend_offline: ['Tạm ngưng nhận thanh toán', 'Mất kết nối mạng, không xác nhận được tiền'],
     no_packages: ['Tạm ngưng phục vụ', 'Trạm chưa có gói rửa nào dùng được với thiết bị này'],
     no_payment_method: ['Tạm ngưng phục vụ', 'Trạm chưa cấu hình cách nhận tiền']
@@ -445,9 +446,12 @@
   function vDone(s) {
     var stars = [1, 2, 3, 4, 5].map(function (n) { return '<button class="' + (s.stars >= n ? 'on' : '') + '" data-act="rate" data-id="' + n + '">★</button>'; }).join('');
     var self = s.washModel === 'SELF_WASH';
-    var title = self ? 'Đã rửa xong' : 'Rửa xong, mời lái xe ra';
+    var title = self ? 'Đã rửa xong' : s.exited ? 'Cảm ơn quý khách' : 'Rửa xong, mời lái xe ra';
+    // Rửa tự động: máy giữ trạng thái xong tới khi xe rời khoang (EXIT-01).
     var sub = s.endedBy === 'staff' ? 'Nhân viên đã kết thúc lượt rửa. Cảm ơn quý khách!'
-      : self ? 'Mời quý khách treo vòi xịt lại chỗ cũ và lái xe ra. Hẹn gặp lại!' : 'Cảm ơn quý khách. Hẹn gặp lại!';
+      : self ? 'Mời quý khách treo vòi xịt lại chỗ cũ và lái xe ra. Hẹn gặp lại!'
+      : s.exited ? 'Xe đã ra khỏi khu rửa. Hẹn gặp lại!'
+      : s.exitPending ? 'Mời quý khách lái xe ra khỏi khu rửa để xe sau vào. Cảm ơn quý khách!' : 'Cảm ơn quý khách. Hẹn gặp lại!';
     return '<div class="center"><div class="icon">✅</div><h1>' + title + '</h1><p class="sub">' + sub + '</p>' +
       '<p class="mt3">' + (s.stars ? 'Cảm ơn quý khách đã đánh giá.' : 'Quý khách hài lòng chứ?') + '</p><div class="stars">' + stars + '</div>' +
       '<p class="small">Chưa hài lòng? Gọi ' + esc(snap.hotline || 'nhân viên trạm') + '</p></div>';

@@ -67,15 +67,24 @@ npm test                                     # bản thử trên web và máy r�
 node tools/check-spec-coverage.js            # mọi yêu cầu "tự động" đều có kiểm thử
 ```
 
+Kiểm mọi yêu cầu kiosk gửi lên bằng chính bộ kiểm của máy chủ WashConnect (cần repo Washconnect đã `pnpm install`):
+
+```
+# 1. Chạy ContractTest với -Dcontract.out=/tmp/kiosk-requests.jsonl (ghi lại mọi yêu cầu trong các luồng chính)
+# 2. Kiểm bằng zod của máy chủ:
+node --experimental-strip-types tools/check-contract.mjs <Washconnect>/lib/api-zod/src/generated/api.ts /tmp/kiosk-requests.jsonl
+```
+
 Các kịch bản được kiểm: trả tiền rồi rửa xong; đổi ví rồi hủy; QR hết hạn; máy lỗi giữa chừng; khách không vào vị trí;
 mất điện giữa lúc rửa rồi khôi phục; Modbus TCP qua mạng thật; tự rửa từng công đoạn (tạm dừng, thời gian tối thiểu, quá giờ,
 mất mạng, mất điện, nhân viên xác nhận hoặc gia hạn); tiền mặt qua nhân viên và qua máy nhận tiền giấy (đút thừa, hủy giữa chừng,
 tiền vào khi khe khóa); đổi cấu hình quy trình giữa lúc đang rửa; camera đọc biển số (khách quen, xe chưa đăng ký điền thông tin
-chủ xe, đọc chưa chắc chắn rồi khách sửa, máy chủ bắt buộc thông tin chủ xe). Riêng các màn hình còn được bấm thử tự động:
+chủ xe, đọc chưa chắc chắn rồi khách sửa, máy chủ bắt buộc thông tin chủ xe); rửa tự động xong mà xe chưa ra khỏi khu rửa
+(chưa bán lượt mới, gửi giờ xe ra); máy chủ từ chối một sự kiện lạ mà hàng đợi vẫn chạy. Riêng các màn hình còn được bấm thử tự động:
 `web-preview/test/ui-flow.test.js` chạy đúng file giao diện của ứng dụng trên bộ giả lập.
 
 ## API WashConnect
 
 Kiosk dùng nhóm `/api/device/*` (PR "kiosk device api" và PR "wash workflow config" ở repo Washconnect): config (kèm quy trình rửa),
-heartbeat, visits (kèm thông tin chủ xe), payment-intents, payment, cancel, events (kèm `stage.*` và `cash.inserted`), commands, anpr/latest. Chi tiết ở
+heartbeat, visits (kèm thông tin chủ xe), payment-intents, payment, cancel, events (kèm `stage.*`, `cash.inserted` và `vehicle.exited`), commands, anpr/latest. Chi tiết ở
 [specs/03-hop-dong-api.md](specs/03-hop-dong-api.md) và [specs/04-cau-truc-du-lieu.md](specs/04-cau-truc-du-lieu.md).

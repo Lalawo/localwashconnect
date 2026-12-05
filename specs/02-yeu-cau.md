@@ -71,7 +71,11 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | WASH-05 | Chỉ bán lượt mới khi máy báo sẵn sàng (xe trước đã ra) | Sau khi rửa xong, kiosk mở bán lại khi máy về sẵn sàng | tự động |
 | REC-01 | Mất điện giữa lúc rửa: bật lại đọc phiên dở, đối chiếu với máy, hoàn tất lượt | Dừng agent giữa lúc rửa, khởi động lại thì phiên về COMPLETED | tự động |
 | EVT-01 | Sự kiện nằm trong hàng đợi trên thiết bị tới khi máy chủ nhận | Sau một lượt, hàng đợi về 0 | tự động |
+| EVT-02 | Máy chủ từ chối cả lô sự kiện (400, ví dụ máy chủ chưa biết một loại sự kiện): kiosk gửi lại từng sự kiện một, bỏ sự kiện vẫn bị từ chối và ghi nhật ký, để hàng đợi không bị chặn | Máy chủ giả chưa biết `vehicle.exited`: hàng đợi vẫn về 0, sự kiện gửi sau đó vẫn tới máy chủ | tự động |
+| API-01 | Mọi yêu cầu kiosk gửi WashConnect đúng hợp đồng API thiết bị: đúng tên trường, kiểu dữ liệu và giá trị cho phép. Mã lượt (`visitId` của sự kiện, `currentVisitId` của heartbeat) là số nguyên | Kiểm thử ghi lại mọi yêu cầu trong các luồng chính rồi kiểm từng trường theo luật của máy chủ. Kiểm thêm bằng chính bộ kiểm zod của máy chủ: `tools/check-contract.mjs` | tự động |
 | RATE-01 | Màn hình rửa xong cho đánh giá 1 đến 5 sao, gửi `visit.rated` | Bấm 5 sao thì có sự kiện `visit.rated` | tự động |
+| EXIT-01 | Rửa tự động xong mà xe chưa ra (máy còn giữ HOÀN TẤT): màn hình cảm ơn mời khách lái xe ra, xe ra lúc màn hình còn hiện thì báo "Xe đã ra khỏi khu rửa". Hết màn hình cảm ơn mà xe vẫn trong khoang thì không bán lượt mới, màn hình chính báo "Xe phía trước đang ra khỏi khu rửa". Tự rửa không chờ bước này (máy tự rửa không báo xe ra, giờ xe ra lấy từ camera cổng ra nếu có) | Máy giả lập giữ HOÀN TẤT: phiên COMPLETED có `exitPending`, sau đó `blockReason` là `exit_pending` và chọn gói bị từ chối. Xe ra thì mở bán lại | tự động |
+| EXIT-02 | Khi chính kiosk thấy máy chuyển từ HOÀN TẤT sang SẴN SÀNG, kiosk gửi `vehicle.exited` (mã lượt, giờ xe ra, số giây chờ) sau `wash.completed`. Kiosk tắt đúng lúc xe ra thì không đoán giờ, chỉ ghi nhật ký | Máy chủ giả nhận `vehicle.exited` đúng lượt, sau `wash.completed`, và cập nhật giờ xe ra. Kiosk bật lại khi xe đã ra thì không có sự kiện này | tự động |
 
 ## Tự rửa
 
@@ -138,4 +142,5 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | WEB-03 | Bộ giả lập trên web đi đúng các nhánh của quy trình: trả tiền rồi rửa xong, QR hết hạn, hủy, máy lỗi, dừng khẩn, xe không vào vị trí, camera đọc biển số, tạm ngưng bán | Mỗi nhánh có một kiểm thử chạy bằng Node | tự động |
 | WEB-05 | Bản thử trên web có đủ hai hình thức rửa và tiền mặt: chọn Tự rửa hoặc Rửa tự động, chạy từng công đoạn tự rửa có đếm ngược, tạm dừng, nhân viên xác nhận đã thu tiền, đút tiền giấy vào máy nhận tiền | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
 | WEB-06 | Bản thử trên web có đủ các tình huống camera: khách quen, xe chưa đăng ký (điền thông tin chủ xe), camera đọc không chắc chắn, không có camera | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
+| WEB-07 | Bản thử trên web có tình huống rửa tự động xong mà xe chưa ra: kiosk không bán lượt mới tới khi bấm "Xe đã ra khỏi khu rửa", rồi ghi giờ xe ra | Có kiểm thử chạy bằng Node | tự động |
 | WEB-04 | Máy chủ web của bản thử không cần cài thêm gói nào, nghe ở cổng lấy từ biến `PORT` (mặc định 3000), có `/healthz`, và không phục vụ file nào ngoài giao diện | `/healthz` trả 200; đường dẫn lạ hoặc cố leo ra ngoài thư mục trả 404 | tự động |
