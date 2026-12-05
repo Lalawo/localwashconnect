@@ -185,6 +185,7 @@ button:disabled { opacity: .45; }
 .chip.done b { background: var(--ok); }
 .chip.current { background: #fff; color: var(--ink); font-weight: 800; }
 .chip.current b { background: var(--brand2); color: #001122; }
+.chip.approx { background: rgba(255,255,255,.22); border: calc(var(--u) * .4) dashed #fff; font-weight: 700; }
 .stagelist.col { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; margin: 0; }
 .stagelist.col .chip { margin: 0 0 calc(var(--u) * 1.4); border-radius: var(--r); padding: calc(var(--u) * 1.4) calc(var(--u) * 1.6); font-size: calc(var(--u) * 2.7); }
 .stagelist.col .chip .cn { flex: 1; min-width: 0; }

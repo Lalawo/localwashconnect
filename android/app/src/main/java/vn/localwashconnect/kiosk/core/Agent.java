@@ -1648,6 +1648,8 @@ public final class Agent {
                 }
                 J.put(s, "remainingS", StageEngine.remainingTotalS(st, t));
             }
+            // Máy không báo công đoạn: màn hình chỉ ước tính công đoạn đang chạy, không đánh dấu công đoạn nào đã xong (AUTO-04).
+            boolean estimated = false;
             if (WASHING.equals(state) && !self) {
                 int index = machine.step;       // số thứ tự công đoạn máy báo (1..N), 0 nếu máy không báo
                 int remaining = machine.remainingS;
@@ -1655,6 +1657,7 @@ public final class Agent {
                     int count = sp[1] - sp[0];
                     if (index <= 0 && count > 0) {
                         // Máy không báo công đoạn: ước lượng theo thời gian đã rửa, chỉ để hiển thị.
+                        estimated = true;
                         double el = (t - data.optLong("washStartedMs", t)) / 1000.0, acc = 0, total = 0;
                         index = count;
                         for (int i = sp[0]; i < sp[1]; i++) total += st.optJSONObject(i).optDouble("targetSeconds");
@@ -1667,6 +1670,7 @@ public final class Agent {
                     if (index > 0 && index <= count) currentPos = sp[0] + index - 1;
                 }
                 J.put(s, "step", index);
+                if (estimated) J.put(s, "stepEstimated", true);
                 J.put(s, "stepName", currentPos >= 0 ? st.optJSONObject(currentPos).optString("stageName") : legacyStepName(index));
                 J.put(s, "remainingS", remaining);
             }
@@ -1678,8 +1682,8 @@ public final class Agent {
                     JSONObject x = st.optJSONObject(i);
                     String mark;
                     if (finished || StageEngine.isDone(x) && (self || currentPos < 0)) mark = "done";
-                    else if (i == currentPos) mark = "current";
-                    else if (currentPos >= 0 && i < currentPos) mark = "done";
+                    else if (i == currentPos) mark = estimated ? "approx" : "current";
+                    else if (currentPos >= 0 && i < currentPos && !estimated) mark = "done";
                     else mark = "pending";
                     list.put(J.o("seq", x.optInt("sequenceNo"), "name", x.optString("stageName"),
                         "seconds", (int) Math.round(x.optDouble("targetSeconds")), "mark", mark));

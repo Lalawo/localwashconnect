@@ -433,9 +433,10 @@
     var pct = washTotal > 0 ? Math.min(100, Math.max(3, 100 - (s.remainingS / washTotal) * 100)) : 5;
     return '<div class="center"><h2>Đang rửa xe · ' + esc(s.packageName) + '</h2>' +
       '<div class="remain">' + (s.remainingS > 0 ? mmss(s.remainingS) : '…') + '</div>' +
-      '<p class="sub">' + esc(s.stepName || 'Máy đang chạy') + '</p>' +
+      '<p class="sub">' + (s.stepEstimated && s.stepName ? 'Khoảng bước: ' : '') + esc(s.stepName || 'Máy đang chạy') + '</p>' +
       '<div class="bar"><i style="width:' + pct.toFixed(0) + '%"></i></div>' +
       stageChips(s.stages, 'wide') +
+      (s.stepEstimated ? '<p class="small">Máy không báo từng công đoạn nên bước đang chạy chỉ là ước tính theo thời gian.</p>' : '') +
       '<p class="sub">Vui lòng ngồi trong xe, không mở cửa.</p>' +
       '<p class="small">Khẩn cấp: bấm nút đỏ DỪNG KHẨN CẤP tại trạm hoặc bấm còi.</p>' +
       '<button class="ghost mt2" data-act="softStop">Yêu cầu dừng</button></div>';

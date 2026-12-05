@@ -97,6 +97,7 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | AUTO-01 | Trước lệnh chạy, kiosk gửi cho máy danh sách công đoạn và số giây của từng công đoạn lấy từ quy trình của lượt (bảng KẾ HOẠCH trong bảng thanh ghi) | Máy giả lập nhận đúng số công đoạn, mã chức năng và số giây | tự động |
 | AUTO-02 | Màn hình hiện tên công đoạn theo quy trình. Kiosk gửi `stage.started` khi máy nhận lệnh (công đoạn đưa xe vào vị trí) và mỗi khi máy sang công đoạn mới | Sau một lượt, hàng đợi có `stage.started` của các công đoạn theo thứ tự | tự động |
 | AUTO-03 | Máy báo xong là lượt đóng, không có bước nhân viên xác nhận xe ra. Khách không bấm xong được công đoạn nào của máy | Máy báo hoàn tất thì phiên COMPLETED và có `wash.completed` | tự động |
+| AUTO-04 | Trạng thái công đoạn chỉ lấy từ máy. Máy không báo công đoạn đang chạy (ví dụ máy chỉ có nút bấm): màn hình ước tính công đoạn theo thời gian, ghi rõ là ước tính, không đánh dấu công đoạn nào đã xong, và kiosk không báo máy chủ là máy đã sang công đoạn mới. Máy báo xong cả chu trình thì mọi công đoạn mới tính là xong | Máy giả lập không báo công đoạn: trạng thái có `stepEstimated`, lúc đang rửa không công đoạn nào `done`, máy chủ chỉ nhận `stage.started` của công đoạn đưa xe vào và công đoạn đầu | tự động |
 
 ## Tiền mặt
 

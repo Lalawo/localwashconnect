@@ -3,6 +3,7 @@ package vn.localwashconnect.kiosk.core;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -201,5 +202,48 @@ public class ConfigSyncTest extends AgentTestBase {
         assertEquals("exited", r.backend.visit(vid).optString("status"));
         JSONArray steps = r.backend.visit(vid).optJSONArray("steps");
         for (int i = 0; i < steps.length(); i++) assertEquals("completed", steps.optJSONObject(i).optString("status"));
+    }
+
+    /**
+     * AUTO-04: máy không báo công đoạn đang chạy (như máy chỉ có nút bấm). Màn hình chỉ ước tính công đoạn, không đánh dấu
+     * công đoạn nào đã xong, và kiosk không báo máy chủ là máy đã sang công đoạn mới khi máy chưa báo.
+     */
+    @Test public void automaticWash_machineWithoutStageReport_onlyEstimates() throws Exception {
+        PlcSimulator sim = new PlcSimulator(40);
+        sim.setReportsStage(false);
+        Rig r = rig(null, sim, null);
+        waitSalesOpen(r);
+        assertNull(r.agent.select("STANDARD", List.of(), "vietqr"));
+        waitState(r, Agent.AWAITING_PAYMENT, 3000);
+        String vid = r.visitId();
+        assertTrue(r.agent.demoSimulatePayment());
+        waitState(r, Agent.WASHING, 8000);
+        int samples = 0;
+        long end = System.currentTimeMillis() + 2000;
+        while (System.currentTimeMillis() < end) {
+            JSONObject s = r.session();
+            if (s != null && Agent.WASHING.equals(s.optString("state"))) {
+                assertTrue("ghi rõ là ước tính", s.optBoolean("stepEstimated"));
+                JSONArray list = s.optJSONArray("stages");
+                int approx = 0;
+                for (int i = 0; i < list.length(); i++) {
+                    String mark = list.optJSONObject(i).optString("mark");
+                    assertNotEquals("không đánh dấu xong khi máy chưa báo: " + list, "done", mark);
+                    if ("approx".equals(mark)) approx++;
+                }
+                assertEquals(1, approx);
+                samples++;
+            }
+            Thread.sleep(100);
+        }
+        assertTrue("đã xem màn hình lúc đang rửa", samples > 3);
+        waitState(r, Agent.COMPLETED, 20000);
+        JSONArray done = r.session().optJSONArray("stages");
+        for (int i = 0; i < done.length(); i++) assertEquals("máy báo xong cả chu trình", "done", done.optJSONObject(i).optString("mark"));
+        waitFor("đẩy hết sự kiện", 5000, () -> r.store.outboxCount() == 0);
+        List<String> started = new ArrayList<>();
+        for (String e : washEvents(r.backend, vid)) if (e.startsWith("stage.started#")) started.add(e);
+        assertEquals("chỉ công đoạn đưa xe vào và công đoạn đầu (máy báo bắt đầu rửa)",
+            Arrays.asList("stage.started#1/device", "stage.started#2/device"), started);
     }
 }

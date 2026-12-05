@@ -33,6 +33,8 @@ public final class PlcSimulator implements RegisterIo {
     private int[][] receivedPlan = new int[0][];
     private boolean estop = false;
     private boolean carNeverArrives = false;
+    /** false: giả một máy không báo công đoạn đang chạy (thanh ghi STAGE_INDEX luôn 0), như máy chỉ có nút bấm. */
+    private volatile boolean reportsStage = true;
     private int washes = 0;
     private long lastTick = System.currentTimeMillis();
     // Khoang tự rửa
@@ -78,6 +80,7 @@ public final class PlcSimulator implements RegisterIo {
         if (on) { setState(MachineStatus.ESTOP); ir[4] = 900; functionOff("ESTOP"); }
     }
     public synchronized void setCarNeverArrives(boolean v) { carNeverArrives = v; }
+    public void setReportsStage(boolean v) { reportsStage = v; }
 
     /** Khách đút một tờ tiền. Trả false nếu khe đang khóa (máy trả lại tờ tiền). */
     public synchronized boolean insertNote(int amountVnd) {
@@ -182,7 +185,7 @@ public final class PlcSimulator implements RegisterIo {
             for (int s : plan) total += s;
             for (int i = 0; i < plan.length; i++) { if (t < plan[i]) { index = i + 1; break; } t -= plan[i]; }
             if (phaseT >= total) { finishWash(); return; }
-            ir[1] = index;
+            ir[1] = reportsStage ? index : 0;
             ir[2] = (int) Math.ceil(total - phaseT);
         } else if (st == MachineStatus.DONE && phaseT > 8) {
             ir[3] = 0; setState(MachineStatus.READY);
