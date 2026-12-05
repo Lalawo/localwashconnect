@@ -92,7 +92,7 @@ Có camera đọc biển số (ANPR) ở lối vào thì khách **không phải 
 | Camera đọc được | Kiosk làm gì |
 | --- | --- |
 | Biển số của khách quen (đã đăng ký trên WashConnect) | Chào "Xin chào NGUYEN V. A." (tên đã che) rồi vào thẳng chọn hình thức rửa và gói |
-| Biển số chưa đăng ký | Mời điền **họ tên chủ xe và số điện thoại** (gõ không dấu, như tên trên thẻ ngân hàng). Khách bấm **Đồng ý và tiếp tục** là đồng ý cho trạm lưu. WashConnect tạo khách và xe khi tạo lượt, lần sau xe đó là khách quen |
+| Biển số chưa đăng ký | Mời điền **họ tên chủ xe và số điện thoại** (gõ không dấu, như tên trên thẻ ngân hàng). Khách bấm **Đồng ý và tiếp tục** là đồng ý cho trạm lưu. WashConnect tạo khách và xe khi tạo lượt, lần sau xe đó là khách quen. Mặc định khách phải điền mới đi tiếp được |
 | Biển số nhưng chưa chắc chắn | Hỏi "Đây có đúng biển số xe của quý khách không?". Khách bấm **Đúng**, hoặc **Không phải, sửa lại** rồi sửa bằng bàn phím trên màn hình |
 | Không đọc được (không có camera, camera hỏng, mất mạng) | Như trước: khách chạm để bắt đầu, tới bước nhập biển số và số điện thoại thì tự nhập hoặc bỏ qua |
 
@@ -106,12 +106,12 @@ Cài camera:
 3. Thử: cho một xe đỗ trước camera. Trong vài giây màn hình kiosk tự chuyển bước, góc trên có dòng "📷 Biển số ...".
 
 **Hỏi thông tin chủ xe hay không** là cài đặt của từng kiosk trên WashConnect (trường `ownerInfo` trong cấu hình thiết bị,
-mục `kiosk`). Chưa cài gì thì WashConnect dùng **Hỏi, cho bỏ qua**.
+mục `kiosk`). Chưa cài gì thì WashConnect dùng **bắt buộc điền**.
 
 | Cài đặt | Kiosk làm gì với xe chưa đăng ký |
 | --- | --- |
-| `optional` (mặc định) | Hỏi, khách được bấm **Bỏ qua** |
-| `required` | Hỏi, không có nút Bỏ qua. Khách nhập tay một biển số chưa đăng ký thì kiosk cũng mời điền rồi mới tạo mã trả tiền (khách chưa bị thu tiền) |
+| `required` (mặc định) | Hỏi, không có nút Bỏ qua. Khách nhập tay một biển số chưa đăng ký (không có camera) thì sau khi bấm Thanh toán kiosk tự chuyển sang màn hình điền, điền xong mới hiện mã trả tiền. Khách chưa bị thu tiền |
+| `optional` | Hỏi, khách được bấm **Bỏ qua** |
 | `off` | Không hỏi |
 
 Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách. WashConnect bản cũ chưa có phần này thì kiosk không hỏi.

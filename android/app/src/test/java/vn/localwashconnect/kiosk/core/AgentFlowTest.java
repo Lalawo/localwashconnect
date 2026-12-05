@@ -139,7 +139,9 @@ public class AgentFlowTest extends AgentTestBase {
 
     /** ANPR-02: khách sửa biển số camera đọc sai */
     @Test public void anpr_correctedByCustomer() throws Exception {
-        Rig r = rig(null, null, null);
+        DemoBackend b = new DemoBackend();
+        b.ownerInfo = "optional"; // chỉ kiểm nguồn biển số; thông tin chủ xe kiểm ở OwnerInfoTest
+        Rig r = rig(b, null, null, null);
         waitSalesOpen(r);
         r.backend.simulateDetection("51K12345", null);
         waitFor("kiosk thấy biển số", 6000, () -> r.agent.snapshot().has("detected"));
@@ -152,7 +154,9 @@ public class AgentFlowTest extends AgentTestBase {
 
     /** ANPR-03: máy chủ chưa có ANPR thì vẫn bán, khách nhập tay */
     @Test public void anpr_unsupported_fallsBackToManual() throws Exception {
-        Rig r = rig(null, null, null);
+        DemoBackend b = new DemoBackend();
+        b.ownerInfo = "optional"; // chỉ kiểm nguồn biển số; thông tin chủ xe kiểm ở OwnerInfoTest
+        Rig r = rig(b, null, null, null);
         r.backend.anprSupported = false;
         waitSalesOpen(r);
         Thread.sleep(300);

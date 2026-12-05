@@ -36,8 +36,11 @@ public final class DemoBackend implements Backend {
     private final Map<String, JSONObject> stageOverrides = new HashMap<>();
 
     private JSONObject detection;
-    /** Có hỏi thông tin chủ xe không (off, optional, required). null = giả máy chủ đời cũ, không có trường này. */
-    public volatile String ownerInfo = "optional";
+    /**
+     * Có hỏi thông tin chủ xe không (off, optional, required). Máy chủ thật mặc định "required" (Washconnect 4a72bcc).
+     * null = giả máy chủ đời cũ, không có trường này.
+     */
+    public volatile String ownerInfo = "required";
     /** Kiểm thử: máy chủ từ chối mọi thông tin chủ xe (OWNER_INVALID). */
     public volatile boolean rejectOwner = false;
     /** Xe đã đăng ký: biển số (chỉ chữ và số) -> họ tên chủ xe. Biển 51K12345 là khách quen có sẵn để thử. */

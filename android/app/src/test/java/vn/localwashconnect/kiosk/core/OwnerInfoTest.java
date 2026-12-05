@@ -30,7 +30,7 @@ public class OwnerInfoTest extends AgentTestBase {
     @Test public void unregisteredPlate_ownerInfoSentAndRegistered() throws Exception {
         Rig r = rig(null, null, null);
         waitSalesOpen(r);
-        assertEquals("optional", r.agent.snapshot().optString("ownerInfo"));
+        assertEquals("mặc định như máy chủ: bắt buộc", "required", r.agent.snapshot().optString("ownerInfo"));
         r.backend.simulateDetection("30A99999", false);
         JSONObject d = waitDetected(r);
         assertFalse(d.optBoolean("registered"));
@@ -178,10 +178,12 @@ public class OwnerInfoTest extends AgentTestBase {
         assertNull("biển camera đọc sai không bị gắn chủ", r.backend.ownerOf("51K12845"));
     }
 
-    /** OWNER-01: máy chủ không nhận thông tin chủ xe thì kiosk vẫn bán, chỉ bỏ phần đăng ký. */
+    /** OWNER-01: không bắt buộc mà máy chủ không nhận thông tin chủ xe thì kiosk vẫn bán, chỉ bỏ phần đăng ký. */
     @Test public void serverRejectsOwner_saleStillGoesThrough() throws Exception {
-        Rig r = rig(null, null, null);
-        r.backend.rejectOwner = true;
+        DemoBackend b = new DemoBackend();
+        b.ownerInfo = "optional";
+        b.rejectOwner = true;
+        Rig r = rig(b, null, null, null);
         waitSalesOpen(r);
         r.backend.simulateDetection("30A99999", false);
         waitDetected(r);
@@ -189,5 +191,27 @@ public class OwnerInfoTest extends AgentTestBase {
         waitAwaiting(r);
         assertFalse(r.backend.lastCreateBody.has("owner"));
         assertEquals("0912345678", r.backend.lastCreateBody.optString("customerPhone"));
+    }
+
+    /** OWNER-05: bắt buộc mà máy chủ không nhận thông tin chủ xe: không bỏ qua được, lượt dừng để khách điền lại. */
+    @Test public void requiredMode_serverRejectsOwner_customerAskedAgain() throws Exception {
+        DemoBackend b = new DemoBackend();
+        b.rejectOwner = true;
+        KioskSettings st = fast();
+        st.failScreenS = 60;
+        Rig r = rig(b, null, null, st);
+        waitSalesOpen(r);
+        r.backend.simulateDetection("30A99999", false);
+        waitDetected(r);
+        assertNull(r.agent.select("BASIC", List.of(), "vietqr", "30A99999", "0912345678", "TRAN THI BINH"));
+        waitFor("máy chủ không nhận thông tin chủ xe", 4000, () -> {
+            JSONObject s = r.agent.snapshot().optJSONObject("session");
+            return s != null && "OWNER_INVALID".equals(s.optString("failReason"));
+        });
+        JSONObject s = r.agent.snapshot().optJSONObject("session");
+        assertEquals(Agent.ERROR, s.optString("state"));
+        assertFalse("chưa có mã thanh toán", s.has("payment"));
+        assertTrue(s.optInt("resultLeftS") > 30);
+        assertTrue("đã gửi kèm thông tin chủ xe", r.backend.lastCreateBody.has("owner"));
     }
 }

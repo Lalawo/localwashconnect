@@ -137,13 +137,20 @@
     if (ui.screen === 'attract') { resetLocal(); useCam(d); ui.lastTouch = Date.now(); proceed(); }
     else if (!ui.cam && !ui.plateTouched && (ui.screen === 'model' || ui.screen === 'packages')) useCam(d);
   }
-  /** Máy chủ đòi thông tin chủ xe: mở lại màn hình điền với gói, biển số đã chọn (OWNER-05). */
+  /**
+   * Máy chủ đòi thông tin chủ xe (OWNER_REQUIRED) hoặc không nhận thông tin đã điền (OWNER_INVALID): lượt chưa có mã
+   * thanh toán nên đóng lượt, mở lại màn hình điền với gói, biển số đã chọn rồi tạo lại lượt (OWNER-05).
+   */
+  function ownerRetryNeeded(s) {
+    return !!s && s.state === 'ERROR' && (s.failReason === 'OWNER_REQUIRED' || s.failReason === 'OWNER_INVALID') && !!ui.last;
+  }
   function applyRetry() {
-    var l = ui.last; ui.retry = false;
+    var l = ui.last, why = ui.retry; ui.retry = false;
     if (!l) return;
     resetLocal();
     ui.model = l.model; ui.pkgId = l.pkgId; ui.opts = l.opts; ui.plate = l.plate; ui.phone = l.phone; ui.cam = l.cam;
     ui.plateTouched = l.plateTouched; ui.plateFromCamera = l.plateFromCamera; ui.plateOk = true;
+    if (why === 'OWNER_INVALID') { ui.ownerName = l.ownerName || ''; toast('Thông tin chủ xe chưa đúng. Vui lòng kiểm tra lại họ tên và số điện thoại.'); }
     ui.ownerForced = true; ui.wantPay = true; ui.lastTouch = Date.now();
     proceed();
   }
@@ -152,7 +159,7 @@
     var first = (snap.methods || ['vietqr'])[0];
     var owner = ownerMode() !== 'off' && ui.ownerDone && ui.ownerName ? ui.ownerName.replace(/^ +| +$/g, '') : '';
     var opts = {}; codes.forEach(function (k) { opts[k] = true; });
-    ui.last = { model: ui.model, pkgId: ui.pkgId, opts: opts, plate: ui.plate, phone: ui.phone, cam: ui.cam, plateTouched: ui.plateTouched, plateFromCamera: ui.plateFromCamera };
+    ui.last = { model: ui.model, pkgId: ui.pkgId, opts: opts, plate: ui.plate, phone: ui.phone, cam: ui.cam, plateTouched: ui.plateTouched, plateFromCamera: ui.plateFromCamera, ownerName: owner };
     // Luôn gửi đủ 6 tham số: cầu nối Android chọn hàm theo số tham số.
     var err = K.select(String(ui.pkgId), JSON.stringify(codes), (snap.methods || []).indexOf('vietqr') >= 0 ? 'vietqr' : first, ui.plate, ui.phone, owner);
     if (!err) return;
@@ -469,11 +476,11 @@
       if (cashIn) d = cashKept; else { d = 'Quý khách chưa bị trừ tiền.'; code = ''; }
     }
     else if (s.failReason === 'OWNER_REQUIRED') {
-      // Biển số khách nhập chưa đăng ký mà trạm bắt buộc: điền thông tin chủ xe rồi tạo lại lượt (OWNER-05).
+      // Thường giao diện tự đưa khách sang màn hình điền (ownerRetryNeeded). Màn hình này chỉ hiện khi không còn gói đã chọn,
+      // ví dụ ứng dụng vừa khởi động lại.
       return '<div class="center"><div class="icon">📝</div><h1>Cần thông tin chủ xe</h1><p class="sub">Biển số ' + esc(fmtPlate(s.plateNumber)) +
-        ' chưa đăng ký với trạm. Mời quý khách điền họ tên và số điện thoại chủ xe để tiếp tục.<br>Quý khách chưa bị trừ tiền.</p>' +
-        '<div class="row choices mt3"><button class="ghost" data-act="dismiss">Về màn hình chính (' + (s.resultLeftS || 0) + ')</button>' +
-        '<button class="ok" data-act="ownerRetry">Điền thông tin chủ xe</button></div></div>';
+        ' chưa đăng ký với trạm. Mời quý khách chọn lại gói và điền họ tên, số điện thoại chủ xe.<br>Quý khách chưa bị trừ tiền.</p>' +
+        '<button class="ok mt3" data-act="dismiss">Chọn lại gói (' + (s.resultLeftS || 0) + ')</button></div>';
     }
     else { t = 'Chưa tạo được lượt rửa'; d = FAIL[s.failReason] || s.failMessage || 'Vui lòng thử lại.'; code = ''; }
     return '<div class="center"><div class="icon">' + icon + '</div><h1>' + t + '</h1><p class="sub">' + esc(d) + '</p>' + code +
@@ -488,6 +495,7 @@
     var s = snap.session;
     if (s) {
       if (ui.screen !== 'attract') resetLocal();
+      if (ui.retry && s.state === 'ERROR') return vWait('Vui lòng chờ…');
       switch (s.state) {
         case 'CREATING': return vWait('Đang tạo mã thanh toán…');
         case 'RECOVERING': return vWait('Đang kiểm tra lại máy rửa…');
@@ -528,6 +536,7 @@
   function poll() {
     if (!K) snap = { startError: 'Trang này là giao diện của ứng dụng kiosk, cần mở từ trong ứng dụng.' };
     else { try { snap = JSON.parse(K.snapshot()) || {}; } catch (e) { snap = { startError: 'Lỗi đọc trạng thái' }; } }
+    if (ownerRetryNeeded(snap.session) && !ui.retry) { ui.retry = snap.session.failReason; K.dismiss(); }
     if (!snap.session && ui.retry) applyRetry();
     if (!snap.session && ui.screen !== 'attract' && Date.now() - ui.lastTouch > IDLE_BACK_S * 1000) resetLocal();
     watchCam();
@@ -583,7 +592,6 @@
       case 'ownerBack':
         if (ui.wantPay) { ui.wantPay = false; ui.ownerForced = false; ui.screen = 'packages'; } else resetLocal();
         break;
-      case 'ownerRetry': ui.retry = true; K.dismiss(); break;
       case 'field': ui.field = id; break;
       case 'key':
         var f = ui.field, max = f === 'plate' ? 10 : 10;

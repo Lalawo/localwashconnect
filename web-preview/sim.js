@@ -237,8 +237,8 @@
     var paused = false;
     var detected = null;    // biển số camera vừa đọc
     var anprSeq = 0;
-    // Thông tin chủ xe: máy chủ thật mặc định "optional". owners: biển số đã đăng ký và họ tên chủ xe (như bảng xe của máy chủ).
-    var ownerInfo = 'optional';
+    // Thông tin chủ xe: máy chủ thật mặc định "required" (bắt buộc). owners: biển số đã đăng ký và họ tên chủ xe (như bảng xe của máy chủ).
+    var ownerInfo = 'required';
     var owners = { '51K12345': 'NGUYEN VAN AN' };
     var seq = 1000;
     var history = [];
@@ -812,7 +812,7 @@
         '<button data-t="detectNew">Xe chưa đăng ký 30A-999.99</button>' +
         '<button data-t="detectUnsure">Đọc chưa rõ 51K-128.45</button></div>' +
         '<h3>Xe chưa đăng ký thì hỏi thông tin chủ xe</h3><div class="grid">' +
-        ownerBtn('optional', 'Hỏi, cho bỏ qua') + ownerBtn('required', 'Hỏi, bắt buộc điền') + ownerBtn('off', 'Không hỏi') + '</div>' +
+        ownerBtn('required', 'Hỏi, bắt buộc điền') + ownerBtn('optional', 'Hỏi, cho bỏ qua') + ownerBtn('off', 'Không hỏi') + '</div>' +
         '<h3>Khách và tiền</h3><div class="grid">' +
         '<button class="ok" data-t="pay">Tiền đã về (chuyển khoản, ví, hoặc nhân viên bấm Đã thu)</button>' +
         '<button data-t="note20">Khách đút tờ 20.000 đ</button>' +

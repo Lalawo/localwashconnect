@@ -31,11 +31,11 @@ Mỗi kiosk phục vụ một khu vực rửa. Khu vực đó được WashConne
 
 Thông tin chủ xe:
 
-- Bắt buộc hay được bỏ qua là cấu hình của WashConnect (`ownerInfo`: tắt, không bắt buộc, bắt buộc). Máy chủ chưa hỗ trợ lưu thông tin chủ xe thì kiosk không hỏi, để không thu dữ liệu mà không lưu được.
+- Bắt buộc hay được bỏ qua là cấu hình của WashConnect (`ownerInfo`: tắt, không bắt buộc, bắt buộc). **Mặc định bắt buộc** (chủ trạm đã chọn ngày 05/12/2026). Máy chủ chưa hỗ trợ lưu thông tin chủ xe thì kiosk không hỏi, để không thu dữ liệu mà không lưu được.
 - Họ tên gõ chữ in hoa không dấu (như trên thẻ ngân hàng), số điện thoại di động 10 số bắt đầu bằng 0.
 - Màn hình ghi rõ trạm lưu họ tên, số điện thoại và biển số để hỗ trợ và hoàn tiền khi cần. Khách bấm **Đồng ý và tiếp tục** là đồng ý.
 - Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách.
-- Khi bắt buộc mà khách nhập tay một biển số chưa đăng ký (trạm không có camera), kiosk không biết trước. Máy chủ báo lúc tạo lượt, kiosk mời điền thông tin chủ xe rồi tạo lại lượt với gói đã chọn. Lúc đó khách chưa bị thu tiền.
+- Khi bắt buộc mà khách nhập tay một biển số chưa đăng ký (trạm không có camera), kiosk không biết trước. Máy chủ báo lúc tạo lượt, kiosk tự chuyển sang màn hình điền thông tin chủ xe rồi tạo lại lượt với gói đã chọn. Lúc đó khách chưa bị thu tiền.
 
 Khi tạo lượt, máy chủ **chụp lại quy trình** của gói (các công đoạn và số giây đã tính theo Hệ thống, Đối tác, Trạm). Lượt đang chạy giữ bản chụp đó, đổi cấu hình sau không ảnh hưởng.
 

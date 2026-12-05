@@ -602,8 +602,9 @@ public final class Agent {
     private int resultScreenS(String s) {
         if (COMPLETED.equals(s)) return set.doneScreenS;
         if (FAULTED.equals(s) || ABANDONED.equals(s)) return set.failScreenS;
-        // Máy chủ đòi thông tin chủ xe: để khách kịp đọc và bấm "Điền thông tin chủ xe" (OWNER-05).
-        if (ERROR.equals(s) && data != null && "OWNER_REQUIRED".equals(J.str(data, "failReason"))) return set.failScreenS;
+        // Máy chủ đòi hoặc không nhận thông tin chủ xe: giữ màn hình đủ lâu để giao diện đưa khách sang điền (OWNER-05).
+        String fr = ERROR.equals(s) && data != null ? J.str(data, "failReason") : null;
+        if (fr != null && fr.startsWith("OWNER_")) return set.failScreenS;
         return set.expiredScreenS;
     }
 
@@ -1069,8 +1070,9 @@ public final class Agent {
                     nextCreateAt = 0;
                     return;
                 }
-                if ("OWNER_INVALID".equals(fe.code) && data.has("ownerName")) {
-                    // Máy chủ không nhận thông tin chủ xe: vẫn bán cho khách, chỉ bỏ phần đăng ký
+                if ("OWNER_INVALID".equals(fe.code) && data.has("ownerName") && !"required".equals(ownerInfoMode())) {
+                    // Không bắt buộc mà máy chủ không nhận thông tin chủ xe: vẫn bán cho khách, chỉ bỏ phần đăng ký.
+                    // Bắt buộc thì không bỏ được: lượt dừng ở ERROR để giao diện mời khách điền lại (OWNER-05).
                     data.remove("ownerName");
                     data.remove("ownerConsent");
                     J.put(data, "createKey", data.optString("createKey", sid) + "-noowner");

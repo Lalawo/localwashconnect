@@ -39,19 +39,19 @@ sẽ hỏi lại vì máy không trả lại tiền giấy (số tiền được
 không cần chạm và không hỏi nhập biển số:
 
 - **Khách quen 51K-123.45:** chào "Xin chào NGUYEN V. A." rồi vào thẳng chọn hình thức rửa.
-- **Xe chưa đăng ký 30A-999.99:** mời điền họ tên chủ xe (gõ không dấu) và số điện thoại, bấm **Đồng ý và tiếp tục** hoặc **Bỏ qua**.
+- **Xe chưa đăng ký 30A-999.99:** mời điền họ tên chủ xe (gõ không dấu) và số điện thoại rồi bấm **Đồng ý và tiếp tục**.
   Điền rồi trả tiền xong, bấm lại nút này thì kiosk chào xe đó như khách quen.
 - **Đọc chưa rõ 51K-128.45:** hỏi khách biển số có đúng không. Bấm **Không phải, sửa lại** để sửa bằng bàn phím trên màn hình.
 
-Ba nút ở phần "Xe chưa đăng ký thì hỏi thông tin chủ xe" đổi cài đặt: **Hỏi, cho bỏ qua** (mặc định), **Hỏi, bắt buộc điền**
-(không có nút Bỏ qua; khách nhập tay một biển chưa đăng ký thì kiosk báo cần thông tin chủ xe và mời điền), **Không hỏi**.
+Ba nút ở phần "Xe chưa đăng ký thì hỏi thông tin chủ xe" đổi cài đặt: **Hỏi, bắt buộc điền** (mặc định, không có nút Bỏ qua;
+khách nhập tay một biển chưa đăng ký thì sau khi bấm Thanh toán kiosk tự chuyển sang màn hình điền), **Hỏi, cho bỏ qua**, **Không hỏi**.
 
 Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc xảy ra ngoài đời:
 
 | Nút | Xem được gì |
 | --- | --- |
 | Camera: khách quen / xe chưa đăng ký / đọc chưa rõ | Kiosk tự chuyển bước như mô tả ở trên |
-| Hỏi, cho bỏ qua / Hỏi, bắt buộc điền / Không hỏi | Cài đặt hỏi thông tin chủ xe của xe chưa đăng ký |
+| Hỏi, bắt buộc điền / Hỏi, cho bỏ qua / Không hỏi | Cài đặt hỏi thông tin chủ xe của xe chưa đăng ký |
 | Tiền đã về | Giống nút đỏ trên màn hình trả tiền |
 | Khách đút tờ 20.000 đ / 50.000 đ | Giống các nút tờ tiền trên màn hình. Khe tiền đang khóa (chưa chọn Tiền mặt) thì máy trả lại tờ tiền |
 | Hết hạn trả tiền ngay | Màn hình báo hết hạn, khách không bị tính tiền |

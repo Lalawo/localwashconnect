@@ -21,13 +21,13 @@ Cổng tiền (SePay, Casso, MoMo, ZaloPay, VNPay) gọi thẳng về máy chủ
 
 Khi kiosk gặp `ANPR_ALREADY_USED` hoặc `ANPR_NOT_FOUND`, nó tạo lại lượt không kèm `anprEventId` để khách không bị chặn.
 
-## Thông tin chủ xe (máy chủ đã làm, commit 19c5fea)
+## Thông tin chủ xe (máy chủ đã làm, commit 19c5fea và 4a72bcc)
 
 - `GET /device/anpr/latest`: `customer` rỗng nghĩa là biển số chưa đăng ký. `needsConfirmation` nghĩa là kiosk hỏi khách xác nhận biển bằng một chạm. Máy chủ chỉ trả lần đọc ở chiều xe vào (`entry`), nên xe đi ra không làm kiosk tự chuyển bước.
-- `GET /device/config` có thêm `ownerInfo`: `off`, `optional` hoặc `required` (từ `configuration.kiosk.ownerInfo`, máy chủ mặc định `optional`). Máy chủ đời cũ thiếu trường này thì kiosk coi là `off`: không hỏi, không gửi.
+- `GET /device/config` có thêm `ownerInfo`: `off`, `optional` hoặc `required` (từ `configuration.kiosk.ownerInfo`; chưa cài hoặc giá trị lạ thì máy chủ dùng `required`). Máy chủ đời cũ thiếu trường này thì kiosk coi là `off`: không hỏi, không gửi.
 - `POST /device/visits` có thêm `owner: {name, phone, consent: true}`. Kiosk gửi `name` in hoa không dấu (máy chủ cắt khoảng trắng thừa rồi kiểm 2 đến 60 ký tự), `phone` di động 10 số bắt đầu bằng 0, và vẫn gửi `customerPhone` = `owner.phone`.
 - Máy chủ: chỉ khi biển số của lượt chưa khớp xe nào thì tìm khách theo số điện thoại hoặc tạo khách mới, ghi lại sự đồng ý (nguồn kiosk), tạo xe với biển số đó, rồi gắn lượt với khách và xe. Biển đã đăng ký, hoặc `ownerInfo` = `off`, thì bỏ qua `owner`. Số điện thoại là của nhân viên thì không đăng ký gì, lượt vẫn tạo như khách vãng lai.
-- Lỗi: 422 `OWNER_INVALID` (họ tên, số điện thoại sai, hoặc `consent` không phải true): kiosk tạo lại lượt không kèm `owner` để khách vẫn mua được. 422 `OWNER_REQUIRED` (`ownerInfo` = `required`, lượt có biển số chưa đăng ký mà thiếu `owner`, kể cả biển khách nhập tay; lượt không có biển số thì không sao): kiosk mời khách điền thông tin chủ xe rồi tạo lại lượt (OWNER-05).
+- Lỗi: 422 `OWNER_INVALID` (họ tên, số điện thoại sai, hoặc `consent` không phải true): `optional` thì kiosk tạo lại lượt không kèm `owner` để khách vẫn mua được; `required` thì kiosk mời khách sửa rồi tạo lại lượt. 422 `OWNER_REQUIRED` (`ownerInfo` = `required`, lượt có biển số chưa đăng ký mà thiếu `owner`, kể cả biển khách nhập tay; lượt không có biển số thì không sao): kiosk mời khách điền thông tin chủ xe rồi tạo lại lượt (OWNER-05).
 - Gửi lại cùng `Idempotency-Key` không tạo trùng khách hay xe. Hai kiosk cùng đăng ký một biển thì bên sau dùng lại bản đăng ký của bên trước.
 
 ## Cấu hình (`GET /device/config`)
@@ -42,7 +42,7 @@ Ngoài các trường cũ (`configVersion, serverTime, saleEnabled, device, bay,
 | `packages[].workflowCode` | Quy trình của gói. `null` = quy trình mặc định |
 | `payment.methods` | Có thể có `cash` |
 | `payment.cash` | `{staff, acceptor}`: nhân viên xác nhận trên WashConnect, và máy nhận tiền giấy ở kiosk |
-| `ownerInfo` | `off`, `optional`, `required`: hỏi thông tin chủ xe khi biển số chưa đăng ký. Máy chủ mặc định `optional`; máy chủ đời cũ thiếu trường này thì kiosk coi là `off` |
+| `ownerInfo` | `off`, `optional`, `required`: hỏi thông tin chủ xe khi biển số chưa đăng ký. Máy chủ mặc định `required`; máy chủ đời cũ thiếu trường này thì kiosk coi là `off` |
 
 Số giây của từng công đoạn trong `stages[]` là số đã tính xong theo ba cấp Hệ thống, Đối tác, Trạm. Kiosk không tự tính lại.
 Máy chủ đời cũ không trả `workflows`: kiosk coi mọi gói là rửa tự động và chạy như trước.

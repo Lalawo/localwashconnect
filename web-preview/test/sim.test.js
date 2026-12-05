@@ -151,6 +151,7 @@ test('WEB-03: xe không vào vị trí thì lượt bị bỏ, máy sẵn sàng 
 
 test('WEB-03: camera đọc biển số, điền sẵn và chỉ dùng cho một lượt', () => {
   const r = rig();
+  r.sim.test.setOwnerInfo('optional'); // chỉ kiểm nguồn biển số; thông tin chủ xe kiểm ở WEB-06
   assert.equal(r.sim.test.detectPlate(), '');
   const d = r.snap().detected;
   assert.equal(d.plateNumber, '51K12345');
@@ -169,7 +170,7 @@ test('WEB-03: camera đọc biển số, điền sẵn và chỉ dùng cho một
 
 test('WEB-06: camera đọc biển số trong bản thử: khách quen, xe chưa đăng ký, đọc chưa chắc chắn', () => {
   const r = rig();
-  assert.equal(r.snap().ownerInfo, 'optional', 'như máy chủ thật: mặc định hỏi, cho bỏ qua');
+  assert.equal(r.snap().ownerInfo, 'required', 'như máy chủ thật: mặc định bắt buộc');
   r.sim.test.detectKnown();
   let d = r.snap().detected;
   assert.ok(d.id);
@@ -189,6 +190,7 @@ test('WEB-06: camera đọc biển số trong bản thử: khách quen, xe chưa
 
 test('WEB-06: kiểm tra thông tin chủ xe giống Agent', () => {
   const r = rig();
+  r.sim.test.setOwnerInfo('optional');
   r.sim.test.detectNew();
   const sel = (phone, name) => r.sim.bridge.select('BASIC', '[]', 'vietqr', '30A99999', phone, name);
   assert.equal(sel('0912345678', 'B'), 'Họ tên chủ xe cần từ 2 đến 60 chữ cái');
