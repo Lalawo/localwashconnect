@@ -29,7 +29,9 @@ import vn.localwashconnect.kiosk.core.RegisterDriver;
 public final class KioskApp extends Application {
     static final String TAG = "LocalWashConnect";
     public static final String[] SETTING_KEYS = {"backendUrl", "deviceToken", "driver", "plcHost", "plcPort", "plcUnitId",
-        "ioProgramCoils", "ioInRunning", "ioInFault", "ioInPosition", "ioInEstop", "ioStopCoil", "ioResetCoil"};
+        "ioProgramCoils", "ioInRunning", "ioInFault", "ioInPosition", "ioInEstop", "ioStopCoil", "ioResetCoil",
+        // Tự rửa và tiền mặt
+        "ioFunctionCoils", "cashAcceptor", "cashPulseValue", "ioCashCounterReg", "ioCashCounterHolding", "ioCashEnableCoil"};
 
     private Agent agent;
     private SqliteStore store;
@@ -85,6 +87,12 @@ public final class KioskApp extends Application {
         J.put(o, "ioInEstop", p.getString("ioInEstop", "-1"));
         J.put(o, "ioStopCoil", p.getString("ioStopCoil", "-1"));
         J.put(o, "ioResetCoil", p.getString("ioResetCoil", "-1"));
+        J.put(o, "ioFunctionCoils", p.getString("ioFunctionCoils", ""));
+        J.put(o, "cashAcceptor", p.getString("cashAcceptor", "0"));
+        J.put(o, "cashPulseValue", p.getString("cashPulseValue", "10000"));
+        J.put(o, "ioCashCounterReg", p.getString("ioCashCounterReg", "-1"));
+        J.put(o, "ioCashCounterHolding", p.getString("ioCashCounterHolding", "0"));
+        J.put(o, "ioCashEnableCoil", p.getString("ioCashEnableCoil", "-1"));
         J.put(o, "configured", isConfigured());
         return o;
     }
@@ -127,11 +135,14 @@ public final class KioskApp extends Application {
                 : new HttpBackend(url, p.getString("deviceToken", ""), set.softwareVersion, 10000);
 
             String kind = p.getString("driver", "simulator");
+            boolean cashAcceptor = "1".equals(p.getString("cashAcceptor", "0"));
+            // Mỗi xung của máy nhận tiền giấy ứng với bao nhiêu đồng (thường 1.000, 5.000 hoặc 10.000 tùy cách cài máy nhận tiền).
+            set.cashPulseValue = Math.max(100, toInt(p.getString("cashPulseValue", "10000"), 10000));
             MachineDriver driver;
             if ("modbus-tcp".equals(kind)) {
                 ModbusTcpClient c = new ModbusTcpClient(p.getString("plcHost", ""), toInt(p.getString("plcPort", "502"), 502),
                     toInt(p.getString("plcUnitId", "1"), 1), 1500);
-                driver = new RegisterDriver("modbus-tcp", c, 300, 3000, 6000, LOG);
+                driver = new RegisterDriver("modbus-tcp", c, 300, 3000, 6000, LOG, cashAcceptor);
             } else if ("modbus-io".equals(kind)) {
                 ModbusIoDriver.Config c = new ModbusIoDriver.Config();
                 c.host = p.getString("plcHost", "");
@@ -149,10 +160,21 @@ public final class KioskApp extends Application {
                 c.inEstop = toInt(p.getString("ioInEstop", "-1"), -1);
                 c.stopCoil = toInt(p.getString("ioStopCoil", "-1"), -1);
                 c.resetCoil = toInt(p.getString("ioResetCoil", "-1"), -1);
+                // Tự rửa: mỗi chức năng một relay, ví dụ "WATER:4,FOAM:5".
+                for (String pair : p.getString("ioFunctionCoils", "").split(",")) {
+                    String[] kv = pair.split(":");
+                    if (kv.length == 2 && !kv[0].trim().isEmpty() && toInt(kv[1], -1) >= 0)
+                        c.functionCoils.put(kv[0].trim().toUpperCase(), toInt(kv[1], -1));
+                }
+                // Máy nhận tiền giấy nối vào ngõ đếm xung của module (-1 = không có).
+                c.cashCounterReg = cashAcceptor ? toInt(p.getString("ioCashCounterReg", "-1"), -1) : -1;
+                c.cashCounterHolding = "1".equals(p.getString("ioCashCounterHolding", "0"));
+                c.cashEnableCoil = toInt(p.getString("ioCashEnableCoil", "-1"), -1);
                 driver = new ModbusIoDriver(c, LOG);
             } else {
                 simulator = new PlcSimulator(4, 1); // rửa nhanh gấp 4, riêng lúc xe vào vị trí chạy đúng thời gian thật
-                driver = new RegisterDriver("simulator", simulator, 200, 3000, 6000, LOG);
+                set.cashPulseValue = PlcSimulator.PULSE_VND;
+                driver = new RegisterDriver("simulator", simulator, 200, 3000, 6000, LOG, true); // có máy nhận tiền giả lập
             }
 
             agent = new Agent(backend, driver, store, set, LOG);

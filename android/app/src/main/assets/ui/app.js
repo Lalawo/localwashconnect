@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var main = $('main');
   var snap = {};
-  var ui = { screen: 'attract', pkgId: null, opts: {}, plate: '', phone: '', field: 'plate', lastTouch: Date.now(), pin: '', staffPin: null };
+  var ui = { screen: 'attract', model: null, pkgId: null, opts: {}, plate: '', phone: '', field: 'plate', lastTouch: Date.now(), pin: '', staffPin: null };
   var lastHtml = '';
   var IDLE_BACK_S = 60;
 
@@ -30,8 +30,22 @@
   var SVG_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5l9-10h-5.6V3H8.6v8.5H3z"/></svg>';
   var SVG_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M6.5 10.2h11v3.6h-11z" fill="#06224a"/></svg>';
 
-  var METHOD_NAMES = { vietqr: 'Ngân hàng (VietQR)', momo: 'MoMo', zalopay: 'ZaloPay', vnpay: 'VNPay' };
+  var METHOD_NAMES = { vietqr: 'Ngân hàng (VietQR)', momo: 'MoMo', zalopay: 'ZaloPay', vnpay: 'VNPay', cash: 'Tiền mặt' };
   var METHOD_TABS = { vietqr: 'Ngân hàng<span class="wideonly"> (VietQR)</span>' };
+  // Hai hình thức rửa. Tên gói, tên công đoạn và số giây đều do WashConnect gửi về; ở đây chỉ có lời giới thiệu chung.
+  var MODELS = {
+    SELF_WASH: { name: 'Tự rửa', icon: '🚿', desc: 'Quý khách tự xịt nước, xà phòng và chà rửa. Màn hình đếm giờ từng bước.' },
+    AUTOMATIC_WASH: { name: 'Rửa tự động', icon: '🚗', desc: 'Ngồi trong xe, máy tự rửa từ đầu đến cuối.' }
+  };
+  // Lời nhắc theo thiết bị đang bật ở một công đoạn tự rửa (mã chức năng do WashConnect cấu hình).
+  var FN_TEXT = { WATER: 'Vòi nước đang mở', FOAM: 'Vòi xà phòng đang mở', BRUSH: 'Chổi đang quay', WAX: 'Đang phun dung dịch phủ bóng',
+    DRY: 'Quạt sấy đang chạy', UNDERBODY: 'Đang rửa gầm', VACUUM: 'Máy hút bụi đang chạy', AIR: 'Vòi khí đang mở' };
+  var STAGE_ERR = {
+    MIN_DURATION_NOT_REACHED: 'Bước này cần chạy thêm ít giây nữa mới chuyển được',
+    SOURCE_NOT_ALLOWED: 'Bước này do máy hoặc nhân viên xác nhận',
+    PAUSE_NOT_ALLOWED: 'Bước này không tạm dừng được',
+    STEP_NOT_RUNNING: 'Bước này đã kết thúc'
+  };
   var BLOCK = {
     no_config: ['Đang kết nối máy chủ', 'Vui lòng chờ trong giây lát'],
     paused: ['Tạm ngưng phục vụ', 'Xin lỗi quý khách vì sự bất tiện'],
@@ -42,25 +56,39 @@
     maintenance: ['Máy đang bảo trì', 'Vui lòng quay lại sau'],
     machine_busy: ['Máy đang rửa', 'Vui lòng chờ xe phía trước rửa xong'],
     backend_offline: ['Tạm ngưng nhận thanh toán', 'Mất kết nối mạng, không xác nhận được tiền'],
+    no_packages: ['Tạm ngưng phục vụ', 'Trạm chưa có gói rửa nào dùng được với thiết bị này'],
     no_payment_method: ['Tạm ngưng phục vụ', 'Trạm chưa cấu hình cách nhận tiền']
   };
   var FAIL = {
     backend_offline: 'Mất kết nối mạng. Quý khách chưa bị trừ tiền.',
     BAY_BUSY: 'Máy đang có lượt rửa khác. Vui lòng thử lại sau.',
     SALES_DISABLED: 'Trạm đang tạm ngưng bán.',
-    PRICE_MISMATCH: 'Giá vừa được cập nhật. Vui lòng chọn lại gói.'
+    PRICE_MISMATCH: 'Giá vừa được cập nhật. Vui lòng chọn lại gói.',
+    WORKFLOW_UNAVAILABLE: 'Gói này vừa được cập nhật. Vui lòng chọn lại gói.'
   };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function vnd(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' đ'; }
   function mmss(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  /** Số giây viết cho dễ đọc: "30 giây", "1 phút", "1 phút 30 giây". */
+  function dur(s) {
+    s = Math.max(0, Math.round(s || 0));
+    var m = Math.floor(s / 60), r = s % 60;
+    return m === 0 ? r + ' giây' : r === 0 ? m + ' phút' : m + ' phút ' + r + ' giây';
+  }
+  function models() { return snap.models || []; }
+  function modelOf(p) { return p.washModel || 'AUTOMATIC_WASH'; }
+  function pkgsOf(model) {
+    return (snap.packages || []).filter(function (p) { return !model || modelOf(p) === model; })
+      .sort(function (a, b) { return (a.sortOrder || 0) - (b.sortOrder || 0) || a.price - b.price; });
+  }
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.add('hidden'); }, 4000); }
   function pkg() { return (snap.packages || []).filter(function (p) { return String(p.id) === String(ui.pkgId); })[0]; }
   function total() {
     var p = pkg(); if (!p) return 0;
     return p.price + (p.options || []).reduce(function (a, o) { return a + (ui.opts[o.code] ? o.price : 0); }, 0);
   }
-  function resetLocal() { ui.screen = 'attract'; ui.pkgId = null; ui.opts = {}; ui.plate = ''; ui.phone = ''; ui.field = 'plate'; ui.plateTouched = false; ui.plateFromCamera = false; }
+  function resetLocal() { ui.screen = 'attract'; ui.model = null; ui.pkgId = null; ui.opts = {}; ui.plate = ''; ui.phone = ''; ui.field = 'plate'; ui.plateTouched = false; ui.plateFromCamera = false; }
 
   // ---------- QR ----------
   var qrCache = { text: null, svg: '' };
@@ -88,26 +116,52 @@
     }
     var d = snap.detected;
     var hello = d ? '<p class="sub">Xin chào' + (d.customerName ? ' ' + esc(d.customerName) : '') + '</p><div class="plate">' + esc(d.displayPlate || d.plateNumber) + '</div>' : '';
-    return '<div class="center" data-act="start">' + hello + '<h1>Rửa xe tự động</h1><p class="sub">Chọn gói · Quét mã trả tiền · Máy tự rửa</p>' +
+    var ms = models(), both = ms.length > 1, self = !both && ms[0] === 'SELF_WASH';
+    var cash = (snap.methods || []).indexOf('cash') >= 0;
+    var title = both ? 'Rửa xe' : self ? 'Tự rửa xe' : 'Rửa xe tự động';
+    var sub = both ? 'Chọn Tự rửa hoặc Rửa tự động · Trả tiền · Rửa xe'
+      : self ? 'Chọn gói · Trả tiền · Tự rửa theo từng bước có đếm giờ'
+      : 'Chọn gói · ' + (cash ? 'Trả tiền' : 'Quét mã trả tiền') + ' · Máy tự rửa';
+    return '<div class="center" data-act="start">' + hello + '<h1>' + title + '</h1><p class="sub">' + sub + '</p>' +
       '<button class="big pulse mt4" data-act="start">Chạm để bắt đầu</button>' +
-      '<p class="small mt4">' + esc(snap.bayName || '') + '</p></div>';
+      '<p class="small mt4">' + (cash ? 'Nhận chuyển khoản, ví điện tử và tiền mặt · ' : '') + esc(snap.bayName || '') + '</p></div>';
+  }
+
+  // Chọn hình thức rửa. Chỉ hiện khi trạm bán cả hai hình thức.
+  function vModel() {
+    var cards = models().map(function (m) {
+      var info = MODELS[m] || { name: m, icon: '💧', desc: '' };
+      var ps = pkgsOf(m);
+      var from = ps.reduce(function (a, p) { return a == null || p.price < a ? p.price : a; }, null);
+      return '<div class="model" data-act="model" data-id="' + esc(m) + '"><div class="mi">' + info.icon + '</div>' +
+        '<div class="name">' + info.name + '</div><p>' + info.desc + '</p>' +
+        '<div class="from">' + (from != null ? 'Từ ' + vnd(from) : '') + ' · ' + ps.length + ' gói</div></div>';
+    }).join('');
+    return steps3(0) + '<h2>Quý khách muốn rửa theo cách nào?</h2><div class="models">' + cards + '</div>' +
+      '<div class="row end"><button class="ghost" data-act="home">Quay lại</button></div>';
   }
 
   function vPackages() {
-    var ps = (snap.packages || []).slice().sort(function (a, b) { return (a.sortOrder || 0) - (b.sortOrder || 0) || a.price - b.price; });
+    var both = models().length > 1;
+    var ps = pkgsOf(both ? ui.model : null);
     var cards = ps.map(function (p) {
-      var steps = (p.steps || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+      // Công đoạn và số giây lấy từ quy trình của gói (WashConnect cấu hình). Máy chủ đời cũ chỉ có danh sách tên bước.
+      var steps = p.stages && p.stages.length
+        ? p.stages.map(function (s) { return '<li>' + esc(s.name) + ' <span>' + dur(s.seconds) + '</span></li>'; }).join('')
+        : (p.steps || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+      var secs = p.totalSeconds || p.durationSeconds;
       return '<div class="pkg ' + (String(p.id) === String(ui.pkgId) ? 'sel' : '') + '" data-act="pkg" data-id="' + esc(p.id) + '">' +
         '<div class="name">' + esc(p.name) + '</div><div class="price">' + vnd(p.price) + '</div>' +
-        (p.durationSeconds ? '<div class="dur">Khoảng ' + Math.ceil(p.durationSeconds / 60) + ' phút</div>' : '') +
+        (secs ? '<div class="dur">Khoảng ' + Math.ceil(secs / 60) + ' phút</div>' : '') +
         (steps ? '<ul>' + steps + '</ul>' : (p.description ? '<p>' + esc(p.description) + '</p>' : '')) + '</div>';
     }).join('');
+    var title = both && MODELS[ui.model] ? 'Chọn gói ' + MODELS[ui.model].name.toLowerCase() : 'Chọn gói rửa';
     var p = pkg();
     var opts = p && (p.options || []).length ? '<div class="opts">' + p.options.map(function (o) {
       return '<div class="opt ' + (ui.opts[o.code] ? 'sel' : '') + '" data-act="opt" data-id="' + esc(o.code) + '">' + (ui.opts[o.code] ? '✓ ' : '+ ') + esc(o.name) + ' · ' + vnd(o.price) + '</div>';
     }).join('') + '</div>' : '';
-    return steps3(0) + '<h2>Chọn gói rửa</h2><div class="pkgs">' + cards + '</div>' + opts +
-      '<div class="row end"><button class="ghost" data-act="home">Quay lại</button>' +
+    return steps3(0) + '<h2>' + title + '</h2><div class="pkgs">' + cards + '</div>' + opts +
+      '<div class="row end"><button class="ghost" data-act="' + (both ? 'toModel' : 'home') + '">Quay lại</button>' +
       '<div class="total">' + (p ? 'Tổng: ' + vnd(total()) : '') + '</div>' +
       '<button class="ok" data-act="toContact" ' + (p ? '' : 'disabled') + '>Tiếp tục</button></div>';
   }
@@ -131,9 +185,13 @@
   function vPay(s) {
     var p = s.payment || {};
     var method = p.method || s.method || 'vietqr';
-    var tabs = (snap.methods || []).length > 1 ? '<div class="methods">' + snap.methods.map(function (m) {
-      return '<button class="method ' + (m === method ? 'sel' : '') + '" data-act="method" data-id="' + esc(m) + '">' + (METHOD_TABS[m] || esc(METHOD_NAMES[m] || m)) + '</button>';
+    var cashIn = s.cash && s.cash.inserted > 0;
+    var ms = snap.methods || [];
+    // Đã có tiền giấy trong máy thì không đổi cách trả được nữa: các ô khác mờ đi.
+    var tabs = ms.length > 1 ? '<div class="methods' + (ms.length > 4 ? ' many' : '') + '">' + ms.map(function (m) {
+      return '<button class="method ' + (m === method ? 'sel' : '') + '" data-act="method" data-id="' + esc(m) + '"' + (cashIn && m !== method ? ' disabled' : '') + '>' + (METHOD_TABS[m] || esc(METHOD_NAMES[m] || m)) + '</button>';
     }).join('') + '</div>' : '';
+    if (method === 'cash') return vPayCash(s, tabs);
     var how = method === 'vietqr'
       ? 'Mở app ngân hàng bất kỳ, quét mã. Số tiền và nội dung đã điền sẵn, xin đừng sửa.'
       : method === 'vnpay' ? 'Mở camera điện thoại hoặc app ngân hàng có VNPAY-QR, quét mã để thanh toán.'
@@ -150,12 +208,97 @@
       '<div class="row paybtns"><button class="quiet" data-act="cancel">Hủy</button>' + demo + '</div></div></div>';
   }
 
+  // Trả tiền mặt: đút vào máy nhận tiền giấy, hoặc trả cho nhân viên. Cả hai đều chờ máy chủ xác nhận.
+  function vPayCash(s, tabs) {
+    var c = s.cash || {}, got = c.inserted || 0, need = Math.max(0, s.amount - got), over = Math.max(0, got - s.amount);
+    var code = esc(s.visitCode || '');
+    var box, how, note = '';
+    if (c.acceptor) {
+      box = '<div class="cashicon">💵</div><div class="cashlabel">Máy đã nhận</div><div class="cashgot">' + vnd(got) + '</div>' +
+        '<div class="cashneed ' + (need > 0 ? '' : 'full') + '">' + (need > 0 ? 'Còn thiếu ' + vnd(need) : 'Đã đủ tiền. Đang chờ xác nhận…') + '</div>';
+      how = 'Đút từng tờ tiền giấy vào máy nhận tiền cạnh màn hình.' + (c.staff ? ' Hoặc trả cho nhân viên trạm và đọc mã lượt <b>' + code + '</b>.' : '');
+      note = '<p class="warnline">Máy không thối tiền. ' + (over > 0 ? 'Tiền thừa ' + vnd(over) + ' được ghi có cho quý khách.' : 'Tiền thừa được ghi có cho quý khách để dùng lần sau.') + '</p>' +
+        (c.open || need <= 0 ? '' : '<p class="small">Đang mở khe nhận tiền…</p>');
+    } else {
+      box = '<div class="cashicon">💵</div><div class="cashlabel">Mã lượt</div><div class="cashgot">' + code + '</div><div class="cashneed">Đọc mã này cho nhân viên</div>';
+      how = 'Trả ' + vnd(s.amount) + ' cho nhân viên trạm và đọc mã lượt <b>' + code + '</b>.';
+    }
+    var demo = '';
+    if (snap.demo) {
+      if (c.acceptor && snap.simulator) demo += '<div class="demolabel">CHẾ ĐỘ THỬ: bấm để giả lập đút một tờ tiền</div><div class="demorow">' +
+        [10000, 20000, 50000, 100000].map(function (v) {
+          return '<button class="bad" data-act="demoCash" data-id="' + v + '">' + vnd(v).replace(' đ', '') + '</button>';
+        }).join('') + '</div>';
+      if (c.staff) demo += '<button class="bad demostaff" data-act="demoPay">THỬ: nhân viên bấm Đã thu</button>';
+      demo = '<div class="demobtns">' + demo + '</div>';
+    }
+    return steps3(1) + '<div class="pay panel"><div class="qrbox"><div class="cashbox">' + box + '</div>' + demo + '</div>' +
+      '<div class="info">' + tabs + '<div>Gói ' + esc(s.packageName) + '</div><div class="amount">' + vnd(s.amount) + '</div>' +
+      '<p>' + how + '</p>' + note +
+      '<p class="small">Màn hình tự chuyển khi ' + (c.acceptor ? 'đủ tiền' : 'nhân viên xác nhận đã thu') + '.</p>' +
+      '<div class="count">Hết hạn sau <b>' + mmss(s.expiresInS) + '</b></div>' +
+      '<div class="row paybtns"><button class="quiet" data-act="cancel">Hủy</button></div></div></div>';
+  }
+
   function vPositioning(s) {
     var pos = s.position;
     var msg = pos === 2 ? [SVG_STOP, 'DỪNG LẠI', 'stop', 'Giữ nguyên vị trí, máy sắp rửa'] : pos === 3 ? [SVG_DOWN, 'LÙI LẠI', '', 'Lùi xe chậm lại một chút'] : [SVG_UP, 'TIẾN LÊN', '', 'Lái xe chậm vào khoang rửa'];
     return '<div class="center"><p class="sub">✓ Đã nhận thanh toán ' + vnd(s.amount) + '</p><div class="arrow ' + msg[2] + '">' + msg[0] + '</div><div class="posmsg ' + msg[2] + '">' + msg[1] + '</div>' +
       '<p class="sub">' + msg[3] + '</p><div class="tips"><div>Gập gương</div><div>Đóng kín cửa kính</div><div>Hạ ăng-ten</div><div>Về số N, nhả phanh tay theo hướng dẫn tại trạm</div></div>' +
       '<p class="small mt3">Còn ' + mmss(s.positioningLeftS) + ' để vào vị trí</p></div>';
+  }
+
+  /** Danh sách công đoạn của lượt: đã xong, đang chạy, sắp tới. */
+  function stageChips(list, cls) {
+    if (!list || !list.length) return '';
+    return '<div class="stagelist ' + (cls || '') + '">' + list.map(function (x, i) {
+      return '<div class="chip ' + esc(x.mark || 'pending') + '"><b>' + (x.mark === 'done' ? '✓' : (i + 1)) + '</b><span class="cn">' + esc(x.name) + '</span><span class="cs">' + dur(x.seconds) + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  // Tự rửa, đã trả tiền: chờ khách bấm rồi mới chạy đồng hồ.
+  function vSelfReady(s) {
+    var over = s.cash && s.cash.inserted > s.amount ? '<p class="small">Tiền thừa ' + vnd(s.cash.inserted - s.amount) + ' đã được ghi có cho quý khách.</p>' : '';
+    return '<div class="center"><p class="sub">✓ Đã nhận thanh toán ' + vnd(s.amount) + '</p>' + over +
+      '<h1>Sẵn sàng tự rửa</h1><p class="sub">Đưa xe vào khoang, cầm vòi xịt rồi bấm nút bên dưới.<br>Đồng hồ chỉ chạy khi quý khách bấm.</p>' +
+      stageChips(s.stages, 'wide') +
+      '<button class="big ok pulse mt3" data-act="selfStart">BẮT ĐẦU RỬA</button>' +
+      '<p class="small mt3">Còn ' + mmss(s.selfStartLeftS) + ' để bắt đầu. Quá thời gian này, số tiền được giữ lại cho quý khách.</p></div>';
+  }
+
+  // Tự rửa, đang chạy: mỗi công đoạn một đồng hồ đếm ngược.
+  function vSelfWash(s) {
+    var st = s.stage, list = s.stages || [];
+    if (!st) return vWait('Đang chuyển bước…');
+    var idx = 0, i;
+    for (i = 0; i < list.length; i++) if (list[i].seq === st.seq) idx = i + 1;
+    var last = idx === list.length;
+    var manual = st.controlType === 'MANUAL';
+    var cls = st.paused ? 'paused' : (st.phase || 'running');
+    var clock = !st.paused && st.phase === 'overtime' ? '+' + mmss(st.overtimeS) : mmss(st.remainingS);
+    var hint;
+    if (st.paused) hint = 'ĐANG TẠM DỪNG. Thiết bị đã tắt, đồng hồ đang đứng.';
+    else if (manual) hint = st.phase === 'overtime'
+      ? 'Đã quá thời gian gợi ý.' + (st.autoInS != null ? ' Tự chuyển bước sau ' + mmss(st.autoInS) + '.' : ' Xong thì bấm nút bên dưới.')
+      : 'Quý khách tự làm bước này. Xong thì bấm nút bên dưới.';
+    else hint = (FN_TEXT[st.function] || 'Đang chạy') + '. Hết giờ máy tự chuyển bước.';
+    var pct = st.targetS > 0 ? Math.min(100, Math.max(2, 100 - (st.remainingS / st.targetS) * 100)) : 100;
+    var btns = '';
+    if (st.paused) btns = '<button class="big ok" data-act="stageResume">Tiếp tục</button>';
+    else {
+      if (st.customerCanFinish) {
+        var label = manual ? (last ? 'Đã rửa xong' : 'Xong bước này') : (last ? 'Kết thúc sớm' : 'Sang bước tiếp');
+        btns += '<button class="' + (manual ? 'big ok' : 'ghost') + '" data-act="stageDone"' + (st.canComplete ? '' : ' disabled') + '>' + label +
+          (st.completeInS > 0 ? ' (' + st.completeInS + ')' : '') + '</button>';
+      }
+      if (st.canPause) btns += '<button class="ghost" data-act="stagePause">Tạm dừng</button>';
+    }
+    return '<div class="selfwash"><div class="stagecol">' + stageChips(list, 'col') + '</div>' +
+      '<div class="stagemain ' + cls + '"><p class="sub">Bước ' + idx + '/' + list.length + ' · ' + esc(s.packageName) + '</p>' +
+      '<h1>' + esc(st.name) + '</h1><div class="clock">' + clock + '</div>' +
+      '<div class="bar"><i style="width:' + pct.toFixed(0) + '%"></i></div>' +
+      '<p class="sub hint">' + hint + '</p><div class="row stagebtns">' + btns + '</div>' +
+      '<p class="small mt2">Cả lượt còn khoảng ' + mmss(s.remainingS) + ' · Khẩn cấp: bấm nút đỏ DỪNG KHẨN CẤP tại khoang.</p></div></div>';
   }
 
   var washTotal = 0;
@@ -166,6 +309,7 @@
       '<div class="remain">' + (s.remainingS > 0 ? mmss(s.remainingS) : '…') + '</div>' +
       '<p class="sub">' + esc(s.stepName || 'Máy đang chạy') + '</p>' +
       '<div class="bar"><i style="width:' + pct.toFixed(0) + '%"></i></div>' +
+      stageChips(s.stages, 'wide') +
       '<p class="sub">Vui lòng ngồi trong xe, không mở cửa.</p>' +
       '<p class="small">Khẩn cấp: bấm nút đỏ DỪNG KHẨN CẤP tại trạm hoặc bấm còi.</p>' +
       '<button class="ghost mt2" data-act="softStop">Yêu cầu dừng</button></div>';
@@ -173,19 +317,38 @@
 
   function vDone(s) {
     var stars = [1, 2, 3, 4, 5].map(function (n) { return '<button class="' + (s.stars >= n ? 'on' : '') + '" data-act="rate" data-id="' + n + '">★</button>'; }).join('');
-    return '<div class="center"><div class="icon">✅</div><h1>Rửa xong, mời lái xe ra</h1><p class="sub">Cảm ơn quý khách. Hẹn gặp lại!</p>' +
+    var self = s.washModel === 'SELF_WASH';
+    var title = self ? 'Đã rửa xong' : 'Rửa xong, mời lái xe ra';
+    var sub = s.endedBy === 'staff' ? 'Nhân viên đã kết thúc lượt rửa. Cảm ơn quý khách!'
+      : self ? 'Mời quý khách treo vòi xịt lại chỗ cũ và lái xe ra. Hẹn gặp lại!' : 'Cảm ơn quý khách. Hẹn gặp lại!';
+    return '<div class="center"><div class="icon">✅</div><h1>' + title + '</h1><p class="sub">' + sub + '</p>' +
       '<p class="mt3">' + (s.stars ? 'Cảm ơn quý khách đã đánh giá.' : 'Quý khách hài lòng chứ?') + '</p><div class="stars">' + stars + '</div>' +
       '<p class="small">Chưa hài lòng? Gọi ' + esc(snap.hotline || 'nhân viên trạm') + '</p></div>';
   }
 
   function vResult(s) {
     var st = s.state, t, d, icon = '⚠️';
+    var self = s.washModel === 'SELF_WASH';
     var contact = s.hasContact ? 'Trạm sẽ liên hệ quý khách qua thông tin đã nhập.' : 'Vui lòng gọi hotline và đọc mã lượt để được hỗ trợ.';
     var code = s.visitCode ? '<p class="sub">Mã lượt: <b>' + esc(s.visitCode) + '</b></p>' : '';
-    if (st === 'FAULTED') { t = 'Xin lỗi, máy gặp sự cố'; d = 'Số tiền ' + vnd(s.amount) + ' của quý khách đã được ghi nhận để hoàn lại hoặc rửa lại. ' + contact; }
-    else if (st === 'ABANDONED') { t = 'Lượt rửa chưa thực hiện'; d = 'Xe chưa vào vị trí. Số tiền ' + vnd(s.amount) + ' được giữ lại cho quý khách. ' + contact; }
-    else if (st === 'EXPIRED') { t = 'Mã thanh toán đã hết hạn'; d = 'Nếu quý khách đã chuyển tiền, trạm sẽ ghi nhận và hoàn lại. Vui lòng gọi hotline.'; icon = '⌛'; }
-    else if (st === 'CANCELLED') { t = 'Đã hủy'; d = 'Quý khách chưa bị trừ tiền.'; icon = '↩️'; code = ''; }
+    var cashIn = s.cash && s.cash.inserted > 0 ? s.cash.inserted : 0;
+    // Tiền giấy đã vào máy mà lượt không thành: nói rõ số tiền và mã lượt để khách được ghi có.
+    var cashKept = 'Máy đã nhận ' + vnd(cashIn) + ' tiền giấy. Số tiền này được ghi có cho quý khách để dùng lần sau. ' + contact;
+    if (st === 'FAULTED') { t = self ? 'Xin lỗi, thiết bị gặp sự cố' : 'Xin lỗi, máy gặp sự cố'; d = 'Số tiền ' + vnd(s.amount) + ' của quý khách đã được ghi nhận để hoàn lại hoặc rửa lại. ' + contact; }
+    else if (st === 'ABANDONED') {
+      t = 'Lượt rửa chưa thực hiện';
+      d = (s.failReason === 'staff_ended' ? 'Nhân viên đã kết thúc lượt này. ' : self ? 'Quý khách chưa bấm bắt đầu. ' : 'Xe chưa vào vị trí. ') + 'Số tiền ' + vnd(s.amount) + ' được giữ lại cho quý khách. ' + contact;
+    }
+    else if (st === 'EXPIRED') {
+      icon = '⌛';
+      if (cashIn) { t = 'Hết thời gian trả tiền'; d = cashKept; }
+      else if (s.method === 'cash') { t = 'Hết thời gian trả tiền'; d = 'Quý khách chưa bị thu tiền. Nếu đã đưa tiền cho nhân viên, vui lòng báo nhân viên và đọc mã lượt.'; }
+      else { t = 'Mã thanh toán đã hết hạn'; d = 'Nếu quý khách đã chuyển tiền, trạm sẽ ghi nhận và hoàn lại. Vui lòng gọi hotline.'; }
+    }
+    else if (st === 'CANCELLED') {
+      t = 'Đã hủy'; icon = '↩️';
+      if (cashIn) d = cashKept; else { d = 'Quý khách chưa bị trừ tiền.'; code = ''; }
+    }
     else { t = 'Chưa tạo được lượt rửa'; d = FAIL[s.failReason] || s.failMessage || 'Vui lòng thử lại.'; code = ''; }
     return '<div class="center"><div class="icon">' + icon + '</div><h1>' + t + '</h1><p class="sub">' + esc(d) + '</p>' + code +
       '<p class="sub">Hotline: <b>' + esc(snap.hotline || '') + '</b></p><button class="ghost mt3" data-act="dismiss">Về màn hình chính (' + (s.resultLeftS || 0) + ')</button></div>';
@@ -203,16 +366,18 @@
         case 'CREATING': return vWait('Đang tạo mã thanh toán…');
         case 'RECOVERING': return vWait('Đang kiểm tra lại máy rửa…');
         case 'AWAITING_PAYMENT': return vPay(s);
-        case 'PAID': return vWait('Đã nhận thanh toán. Đang khởi động máy…');
+        case 'PAID': return vWait(s.washModel === 'SELF_WASH' ? 'Đã nhận thanh toán. Đang chuẩn bị khoang rửa…' : 'Đã nhận thanh toán. Đang khởi động máy…');
+        case 'SELF_READY': return vSelfReady(s);
         case 'POSITIONING': return vPositioning(s);
-        case 'WASHING': return vWashing(s);
+        case 'WASHING': return s.washModel === 'SELF_WASH' ? vSelfWash(s) : vWashing(s);
         case 'COMPLETED': return vDone(s);
         default: return vResult(s);
       }
     }
     washTotal = 0;
     if (snap.blockReason && ui.screen !== 'attract') resetLocal();
-    if (ui.screen === 'packages') return vPackages();
+    if (ui.screen === 'model' && models().length > 1) return vModel();
+    if (ui.screen === 'packages' || ui.screen === 'model') return vPackages();
     if (ui.screen === 'contact') return vContact();
     return vAttract();
   }
@@ -242,8 +407,15 @@
   function act(a, id) {
     ui.lastTouch = Date.now();
     switch (a) {
-      case 'start': if (!snap.blockReason) ui.screen = 'packages'; break;
+      case 'start':
+        if (snap.blockReason) break;
+        // Trạm bán cả hai hình thức thì hỏi khách trước; chỉ một hình thức thì vào thẳng danh sách gói.
+        if (models().length > 1) { ui.screen = 'model'; ui.model = null; }
+        else { ui.screen = 'packages'; ui.model = models()[0] || null; }
+        break;
       case 'home': resetLocal(); break;
+      case 'model': ui.model = id; ui.pkgId = null; ui.opts = {}; ui.screen = 'packages'; break;
+      case 'toModel': ui.screen = 'model'; ui.pkgId = null; ui.opts = {}; break;
       case 'pkg': ui.pkgId = id; ui.opts = {}; break;
       case 'opt': ui.opts[id] = !ui.opts[id]; break;
       case 'toContact':
@@ -265,7 +437,18 @@
         if (err) { toast(BLOCK[err] ? BLOCK[err][0] : err); resetLocal(); }
         break;
       case 'method': K.changeMethod(id); break;
-      case 'cancel': K.cancel(); break;
+      case 'cancel':
+        var cs = snap.session && snap.session.cash;
+        if (cs && cs.inserted > 0) {
+          confirmBox('Hủy lượt này?', 'Máy đã nhận ' + vnd(cs.inserted) + ' tiền giấy. Nếu hủy, số tiền này được ghi có cho quý khách (mã lượt ' + (snap.session.visitCode || '') + ') để dùng lần sau. Máy không trả lại tiền giấy.',
+            'Hủy lượt', 'Tiếp tục trả tiền', function () { K.cancel(); poll(); });
+        } else K.cancel();
+        break;
+      case 'selfStart': K.selfStart(); break;
+      case 'stageDone': stageCall(K.stageDone()); break;
+      case 'stagePause': stageCall(K.stagePause()); break;
+      case 'stageResume': stageCall(K.stageResume()); break;
+      case 'demoCash': if (!K.demoCash(parseInt(id, 10))) toast('Khe nhận tiền đang khóa'); break;
       case 'softStop': K.softStop(); toast('Đã gửi yêu cầu dừng tới máy'); break;
       case 'rate': K.rate(parseInt(id, 10)); break;
       case 'dismiss': K.dismiss(); break;
@@ -276,6 +459,8 @@
     }
     poll();
   }
+
+  function stageCall(err) { if (err) toast(STAGE_ERR[err] || err); }
 
   main.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]');
@@ -292,6 +477,18 @@
 
   var ov = $('overlay');
   function closeOv() { ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null; }
+
+  /** Hỏi lại trước một việc không quay lại được. */
+  function confirmBox(title, text, yes, no, cb) {
+    ov.innerHTML = '<div class="sheet narrow confirm"><h2>' + esc(title) + '</h2><p>' + esc(text) + '</p>' +
+      '<div class="grid"><button class="ok" data-k="no">' + esc(no) + '</button><button class="quiet" data-k="yes">' + esc(yes) + '</button></div></div>';
+    ov.classList.remove('hidden');
+    ov.onclick = function (e) {
+      var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (!k) return;
+      closeOv();
+      if (k === 'yes') cb();
+    };
+  }
 
   function askPin(cb) {
     var pin = '';
@@ -314,17 +511,20 @@
     var m = snap.machine || {};
     var sess = (info.sessions || []).map(function (s) {
       var cls = s.state === 'COMPLETED' ? 'ok' : (s.state === 'FAULTED' || s.state === 'ABANDONED' ? 'bad' : '');
-      return '<tr><td>' + esc((s.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(s.package) + '</td><td>' + vnd(s.amount) + '</td><td><span class="tag ' + cls + '">' + esc(s.state) + '</span></td><td>' + esc(s.visitId || '') + '</td><td>' + esc(s.failReason || s.paidMethod || '') + '</td></tr>';
+      return '<tr><td>' + esc((s.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(s.package) + '</td><td>' + vnd(s.amount) + '</td><td><span class="tag ' + cls + '">' + esc(s.state) + '</span></td><td>' + esc(s.visitId || '') + '</td><td>' + esc((s.washModel === 'SELF_WASH' ? 'Tự rửa. ' : '') + (s.failReason || s.paidMethod || '') + (s.cashInserted ? ' · tiền giấy ' + vnd(s.cashInserted) : '')) + '</td></tr>';
     }).join('');
     var web = !!snap.webPreview;
     var sim = snap.simulator ? '<h2 class="mt2">Máy giả lập</h2><div class="grid">' + (snap.demo ? '<button data-s="sim_anpr">Camera đọc biển số 51K-123.45</button>' : '') + '<button class="bad" data-s="sim_fault">Tạo lỗi máy</button><button class="bad" data-s="sim_estop_on">Bấm dừng khẩn</button><button data-s="sim_estop_off">Nhả dừng khẩn</button><button data-s="sim_nocar_on">Xe không vào</button><button data-s="sim_nocar_off">Xe vào bình thường</button></div>' : '';
     ov.innerHTML = '<div class="sheet"><h2>Menu nhân viên <span class="tag">' + (web ? 'bản thử trên web' : 'v' + esc(snap.version)) + '</span></h2>' +
-      '<p>Máy rửa: <span class="tag ' + (m.online ? 'ok' : 'bad') + '">' + esc(m.state) + '</span> lỗi ' + (m.errorCode || 0) + ' · Driver: ' + esc(info.driver) +
+      '<p>Máy rửa: <span class="tag ' + (m.online ? 'ok' : 'bad') + '">' + esc(m.state) + '</span> lỗi ' + (m.errorCode || 0) +
+      (m.function ? ' · Đang bật: <span class="tag">' + esc(m.function) + '</span>' : '') + ' · Driver: ' + esc(info.driver) +
       ' · Máy chủ: <span class="tag ' + (snap.backendOnline ? 'ok' : 'bad') + '">' + (snap.backendOnline ? 'kết nối' : 'mất kết nối') + '</span> · Sự kiện chờ gửi: ' + (snap.outbox || 0) +
       ' · Bán hàng: <span class="tag ' + (snap.salesOpen ? 'ok' : 'bad') + '">' + (snap.salesOpen ? 'đang mở' : esc(snap.blockReason || 'đang có lượt')) + '</span></p>' +
       (m.offlineReason ? '<p class="err">' + esc(m.offlineReason) + '</p>' : '') +
       '<div class="err" id="serr"></div><div class="grid">' +
       (info.paused ? '<button class="ok" data-s="resume">Mở bán lại</button>' : '<button class="bad" data-s="pause">Tạm ngưng bán</button>') +
+      (snap.session && snap.session.washModel === 'SELF_WASH' && (snap.session.state === 'WASHING' || snap.session.state === 'SELF_READY')
+        ? '<button class="bad" data-s="end_session">Kết thúc lượt tự rửa đang chạy</button>' : '') +
       '<button data-s="reset">Xóa lỗi máy (reset)</button><button data-s="reload">Tải lại giá/gói</button>' +
       [1, 2, 3, 4].map(function (n) { return '<button class="quiet" data-s="test" data-a="' + n + '">Chạy thử chương trình ' + n + '</button>'; }).join('') +
       (web ? '' : '<button data-s="settings">Cài đặt kết nối</button><button data-s="restart">Khởi động lại phần mềm</button>' +
@@ -348,6 +548,11 @@
 
   function openSettings(pin) {
     var s = {}; try { s = JSON.parse(K.getSettings(pin) || '{}'); } catch (e) { }
+    function sel(k, label, options) {
+      return '<div><label>' + label + '</label><select id="f_' + k + '">' + options.map(function (o) {
+        return '<option value="' + o[0] + '"' + (String(s[k] || options[0][0]) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></div>';
+    }
     function inp(k, label, ph) { return '<div><label>' + label + '</label><input id="f_' + k + '" value="' + esc(s[k] || '') + '" placeholder="' + (ph || '') + '" autocomplete="off" autocapitalize="off" spellcheck="false"></div>'; }
     ov.innerHTML = '<div class="sheet"><h2>Cài đặt kiosk</h2>' +
       '<h3>1. Máy chủ WashConnect</h3>' + inp('backendUrl', 'Địa chỉ máy chủ (gõ demo để chạy thử không cần máy chủ)', 'https://...') + inp('deviceToken', 'Khóa thiết bị (wcd_...)', 'wcd_...') +
@@ -358,14 +563,19 @@
       '<div class="two">' + inp('ioInRunning', 'Module I-O: ngõ vào "máy đang chạy"', '0') + inp('ioInFault', 'Ngõ vào "máy lỗi"', '1') + '</div>' +
       '<div class="two">' + inp('ioInPosition', 'Ngõ vào "xe đúng vị trí" (-1 = không có)', '-1') + inp('ioInEstop', 'Ngõ vào "dừng khẩn" (-1 = không có)', '-1') + '</div>' +
       '<div class="two">' + inp('ioStopCoil', 'Relay "dừng" (-1 = không có)', '-1') + inp('ioResetCoil', 'Relay "reset lỗi" (-1 = không có)', '-1') + '</div>' +
-      '<h3>3. Mã PIN nhân viên</h3><label>' + (s.configured ? 'Mã PIN mới (để trống nếu không đổi)' : 'Đặt mã PIN (4–8 chữ số), dùng để mở menu nhân viên') + '</label><input id="f_pin" inputmode="numeric" type="password" autocomplete="off">' +
+      '<h3>3. Tự rửa và tiền mặt (bỏ qua nếu trạm không có)</h3>' +
+      '<div class="two">' + inp('ioFunctionCoils', 'Module I-O, tự rửa: chức năng:relay', 'WATER:4,FOAM:5') + sel('cashAcceptor', 'Máy nhận tiền giấy', [['0', 'Không có'], ['1', 'Có, nối vào PLC hoặc module I-O']]) + '</div>' +
+      '<div class="two">' + inp('cashPulseValue', 'Mỗi xung của máy nhận tiền = bao nhiêu đồng', '10000') + inp('ioCashEnableCoil', 'Module I-O: relay cho phép nhận tiền (-1 = không có)', '-1') + '</div>' +
+      '<div class="two">' + inp('ioCashCounterReg', 'Module I-O: thanh ghi đếm xung tiền (-1 = không có)', '-1') + sel('ioCashCounterHolding', 'Module I-O: loại thanh ghi đếm', [['0', 'Input register (3xxxx)'], ['1', 'Holding register (4xxxx)']]) + '</div>' +
+      '<h3>4. Mã PIN nhân viên</h3><label>' + (s.configured ? 'Mã PIN mới (để trống nếu không đổi)' : 'Đặt mã PIN (4–8 chữ số), dùng để mở menu nhân viên') + '</label><input id="f_pin" inputmode="numeric" type="password" autocomplete="off">' +
       '<div class="err" id="ferr"></div><div class="grid"><button class="ok" data-s="save">Lưu và khởi động</button><button class="quiet" data-s="close">Đóng</button></div></div>';
     ov.classList.remove('hidden');
     ov.onclick = function (e) {
       var a = e.target.getAttribute && e.target.getAttribute('data-s'); if (!a) return;
       if (a === 'close') return closeOv();
       var out = {};
-      ['backendUrl', 'deviceToken', 'driver', 'plcHost', 'plcPort', 'plcUnitId', 'ioProgramCoils', 'ioInRunning', 'ioInFault', 'ioInPosition', 'ioInEstop', 'ioStopCoil', 'ioResetCoil'].forEach(function (k) { out[k] = $('f_' + k).value; });
+      ['backendUrl', 'deviceToken', 'driver', 'plcHost', 'plcPort', 'plcUnitId', 'ioProgramCoils', 'ioInRunning', 'ioInFault', 'ioInPosition', 'ioInEstop', 'ioStopCoil', 'ioResetCoil',
+        'ioFunctionCoils', 'cashAcceptor', 'cashPulseValue', 'ioCashCounterReg', 'ioCashCounterHolding', 'ioCashEnableCoil'].forEach(function (k) { out[k] = $('f_' + k).value; });
       var r = K.saveSettings(pin, JSON.stringify(out), $('f_pin').value);
       if (r) { $('ferr').textContent = r; return; }
       closeOv(); toast('Đã lưu. Đang khởi động…'); setTimeout(poll, 800);
@@ -375,6 +585,10 @@
   // Cho bản thử trên web mở menu nhân viên bằng nút bấm (vẫn hỏi PIN như trên thiết bị).
   window.KioskUI = { openStaff: function () { askPin(openStaff); }, refresh: function () { poll(); } };
 
-  poll();
-  setInterval(poll, 500);
+  // Cập nhật 2 lần mỗi giây; lúc khách đang tự rửa thì 4 lần mỗi giây để đồng hồ đếm ngược chạy đều.
+  (function loop() {
+    poll();
+    var s = snap.session;
+    setTimeout(loop, s && s.state === 'WASHING' && s.washModel === 'SELF_WASH' ? 250 : 500);
+  })();
 })();

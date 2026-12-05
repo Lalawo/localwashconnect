@@ -10,27 +10,33 @@ public final class MachineStatus {
 
     public final boolean online;
     public final int state;          // -1 khi offline
+    /** Số thứ tự công đoạn máy đang chạy trong kế hoạch kiosk đã gửi (1..N), 0 nếu máy không báo. */
     public final int step;
     public final int remainingS;
     public final int position;       // 0 chưa có xe, 1 tiến lên, 2 dừng đúng, 3 lùi lại
     public final int errorCode;
     public final int ackSeq;
     public final int washCounter;    // -1 nếu máy không có bộ đếm
+    /** Mã chức năng tự rửa đang bật (xem Functions), 0 nếu không bật gì. */
+    public final int function;
+    /** Bộ đếm xung của máy nhận tiền giấy (cộng dồn, quay vòng ở 65536), -1 nếu không có. */
+    public final int cashPulses;
     public final String offlineReason;
 
     public MachineStatus(boolean online, int state, int step, int remainingS, int position, int errorCode,
-                         int ackSeq, int washCounter, String offlineReason) {
+                         int ackSeq, int washCounter, int function, int cashPulses, String offlineReason) {
         this.online = online; this.state = online ? state : -1; this.step = step; this.remainingS = remainingS;
         this.position = position; this.errorCode = errorCode; this.ackSeq = ackSeq; this.washCounter = washCounter;
+        this.function = function; this.cashPulses = cashPulses;
         this.offlineReason = offlineReason;
     }
 
     public static MachineStatus offline(String reason) {
-        return new MachineStatus(false, -1, 0, 0, 0, 0, 0, -1, reason);
+        return new MachineStatus(false, -1, 0, 0, 0, 0, 0, -1, 0, -1, reason);
     }
 
     public MachineStatus asOffline(String reason) {
-        return new MachineStatus(false, -1, step, remainingS, position, errorCode, ackSeq, washCounter, reason);
+        return new MachineStatus(false, -1, step, remainingS, position, errorCode, ackSeq, washCounter, function, cashPulses, reason);
     }
 
     public String stateName() {
@@ -57,7 +63,7 @@ public final class MachineStatus {
         try {
             o.put("online", online).put("state", stateName()).put("stateCode", state).put("step", step)
              .put("remainingS", remainingS).put("position", position).put("errorCode", errorCode)
-             .put("ackSeq", ackSeq).put("washCounter", washCounter);
+             .put("ackSeq", ackSeq).put("washCounter", washCounter).put("function", Functions.name(function));
             if (offlineReason != null) o.put("offlineReason", offlineReason);
         } catch (JSONException ignored) { }
         return o;
@@ -65,6 +71,7 @@ public final class MachineStatus {
 
     public boolean sameAs(MachineStatus o) {
         return o != null && online == o.online && state == o.state && step == o.step && remainingS == o.remainingS
-            && position == o.position && errorCode == o.errorCode && ackSeq == o.ackSeq && washCounter == o.washCounter;
+            && position == o.position && errorCode == o.errorCode && ackSeq == o.ackSeq && washCounter == o.washCounter
+            && function == o.function && cashPulses == o.cashPulses;
     }
 }

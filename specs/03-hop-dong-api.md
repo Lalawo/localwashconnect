@@ -1,21 +1,81 @@
 # Hợp đồng giữa kiosk và WashConnect
 
-Nguồn chính thức: `lib/api-spec/openapi.yaml` (tag `device`) trong repo `Lalawo/Washconnect`. File này tóm tắt phần kiosk dùng.
+Nguồn chính thức: `lib/api-spec/openapi.yaml` (tag `device`) và `docs/specs/wash-workflow.md` trong repo `Lalawo/Washconnect`. File này tóm tắt phần kiosk dùng.
 Mọi đường dẫn có tiền tố `/api`. Xác thực: `Authorization: Bearer wcd_...` (khóa thiết bị). JSON dùng camelCase. Lỗi: `{error, code}`.
 
 | Kiosk gọi | Khi nào | Ghi chú |
 | --- | --- | --- |
-| `GET /device/config` | Khởi động, mỗi 5 phút | Gói, giá, tùy chọn, phương thức trả. `If-None-Match` trả 304 nếu không đổi |
-| `POST /device/heartbeat` | Mỗi 30 giây | Trả `saleEnabled`, `configVersion`, `pendingCommands` |
+| `GET /device/config` | Khởi động, mỗi 5 phút, và khi `configVersion` đổi | Gói, giá, tùy chọn, **quy trình và công đoạn**, cách trả tiền. `If-None-Match` trả 304 nếu không đổi. Xem mục "Cấu hình" |
+| `POST /device/heartbeat` | Mỗi 30 giây | Trả `serverTime`, `saleEnabled`, `configVersion`, `pendingCommands`. Kiosk dùng `serverTime` để chỉnh đồng hồ của mình |
 | `GET /device/anpr/latest?maxAgeSeconds=180` | Mỗi 3 giây khi rảnh | `{detection: null hoặc {eventId, plateNumber, displayPlate, confidence, capturedAt, direction, needsConfirmation, vehicle, customer{displayName, tier, phoneMasked}}}`. 404 = chưa hỗ trợ |
-| `POST /device/visits` | Khách bấm thanh toán | Header `Idempotency-Key`. Body: `packageId, optionCodes, expectedAmount, plateNumber?, customerPhone?, anprEventId?, plateSource?`. Lỗi: 409 `BAY_BUSY`, `SALES_DISABLED`, `ANPR_ALREADY_USED`; 422 giá lệch, `ANPR_NOT_FOUND` |
-| `POST /device/visits/{id}/payment-intents` | Khách chọn ví | Body `{method: vietqr, momo, zalopay, vnpay}`. Trả mã QR của ví |
-| `GET /device/visits/{id}/payment` | 2,5 giây một lần khi chờ tiền | `paymentStatus`: unpaid, paid, refunded, credited |
-| `POST /device/visits/{id}/cancel` | Hết hạn hoặc khách hủy | 409 nếu đã trả |
-| `POST /device/events` | Liên tục, theo lô | `wash.started, wash.progress, wash.completed, wash.faulted, wash.abandoned, visit.rated, machine.error, machine.estop, machine.recovered, plc.offline, plc.online, kiosk.started, kiosk.config_applied`. Idempotent theo `eventId` |
+| `POST /device/visits` | Khách bấm thanh toán | Header `Idempotency-Key`. Body: `packageId, optionCodes, expectedAmount, workflowCode?, plateNumber?, customerPhone?, anprEventId?, plateSource?`. Máy chủ chụp quy trình và trả `steps[]`. Lỗi: 409 `BAY_BUSY`, `SALES_DISABLED`, `ANPR_ALREADY_USED`; 422 giá lệch, `ANPR_NOT_FOUND`, `WORKFLOW_UNAVAILABLE` |
+| `GET /device/visits/{id}` | 3 giây một lần khi đang tự rửa | Để làm theo nhân viên (xác nhận, bỏ qua, gia hạn công đoạn). Xem mục "Lượt rửa" |
+| `POST /device/visits/{id}/payment-intents` | Khách chọn ví hoặc tiền mặt | Body `{method: vietqr, momo, zalopay, vnpay, cash}`. Trả mã QR của ví, hoặc đơn tiền mặt. 409 `CASH_IN_PROGRESS` nếu máy đã nhận tiền giấy |
+| `GET /device/visits/{id}/payment` | 2,5 giây một lần khi chờ tiền | `paymentStatus`: unpaid, paid, refunded, credited. `cashReceived`: tổng tiền giấy máy chủ đã ghi. `paidMethod` có thể là `cash`, `confirmedBy` có thể là `staff` hoặc `cash_acceptor` |
+| `POST /device/visits/{id}/cancel` | Hết hạn hoặc khách hủy | 409 nếu đã trả. Đã có tiền giấy thì máy chủ ghi credit `underpayment` |
+| `POST /device/events` | Liên tục, theo lô | Xem mục "Sự kiện". Idempotent theo `eventId`. Kết quả từng sự kiện: `accepted`, `duplicate`, `rejected` |
 | `GET /device/commands`, `POST /device/commands/{id}/ack` | Mỗi 15 giây | `pause_sales, resume_sales, test_program, reset_error, restart_app, reload_config` |
 
 Camera biển số gửi sự kiện thẳng về máy chủ qua `POST /device/anpr/events` (không qua kiosk).
 Cổng tiền (SePay, Casso, MoMo, ZaloPay, VNPay) gọi thẳng về máy chủ; kiosk không nhận thông báo tiền từ bất kỳ nguồn nào khác.
 
 Khi kiosk gặp `ANPR_ALREADY_USED` hoặc `ANPR_NOT_FOUND`, nó tạo lại lượt không kèm `anprEventId` để khách không bị chặn.
+
+## Cấu hình (`GET /device/config`)
+
+Ngoài các trường cũ (`configVersion, serverTime, saleEnabled, device, bay, location, packages, payment`), có thêm:
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `washModel` | `SELF_WASH` hoặc `AUTOMATIC_WASH`: hình thức của khoang gắn kiosk |
+| `workflows[]` | Các quy trình có hiệu lực tại khoang, quy trình mặc định đứng đầu: `code, name, version, isDefault, totalSeconds, washModel, stages[]`. Thiếu `washModel` thì kiosk dùng `washModel` của khoang |
+| `workflows[].stages[]` | `sequenceNo, stageCode, stageName, controlType, deviceFunction, targetSeconds, minSeconds, warningBeforeSeconds, autoAdvance, autoComplete, confirmationBy, pauseAllowed, timeoutAction, overtimeLimitSeconds` |
+| `packages[].workflowCode` | Quy trình của gói. `null` = quy trình mặc định |
+| `payment.methods` | Có thể có `cash` |
+| `payment.cash` | `{staff, acceptor}`: nhân viên xác nhận trên WashConnect, và máy nhận tiền giấy ở kiosk |
+
+Số giây của từng công đoạn trong `stages[]` là số đã tính xong theo ba cấp Hệ thống, Đối tác, Trạm. Kiosk không tự tính lại.
+Máy chủ đời cũ không trả `workflows`: kiosk coi mọi gói là rửa tự động và chạy như trước.
+
+## Lượt rửa (`DeviceVisit`)
+
+Phản hồi của `POST /device/visits` và `GET /device/visits/{id}` có thêm:
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `washModel`, `workflow {code, name, version}` | Hình thức và quy trình đã chụp cho lượt |
+| `serverTime` | Giờ máy chủ lúc trả lời |
+| `currentStep` | Số thứ tự công đoạn đang chạy hoặc đang tạm dừng, hoặc `null` |
+| `steps[]` | `sequenceNo, stageCode, stageName, controlType, deviceFunction, status, targetSeconds (đã gồm gia hạn), minSeconds, timeoutAction, overtimeLimitSeconds, elapsedSeconds, remainingSeconds, phase, startedAt, completedAt, completionSource, canComplete, canPause` |
+| `payment.cashReceived` | Tổng tiền giấy đã ghi nhận cho lượt |
+
+`steps[].status`: `pending, running, paused, completed, skipped, timed_out, failed`. `completionSource`: `timer, device, customer, staff, system`.
+
+Kiosk lấy `steps[]` trả về khi tạo lượt làm **bản chụp quy trình** của lượt. Nếu phản hồi không có `steps[]` thì dùng quy trình trong cấu hình.
+
+## Sự kiện (`POST /device/events`)
+
+Mỗi sự kiện: `{eventId, type, occurredAt, visitId?, severity, errorCode?, message?, data?}`. `occurredAt` là thời điểm việc đó xảy ra tại kiosk, tính theo giờ máy chủ. Máy chủ dùng đúng mốc này để ghi, nên gửi bù sau khi mất mạng vẫn ra lịch sử đúng.
+
+| Loại | Khi nào | `data` |
+| --- | --- | --- |
+| `wash.started` | Rửa tự động: máy bắt đầu rửa. Tự rửa: khách bấm Bắt đầu | `washModel, workflowCode, sessionSeq?, programId?` |
+| `stage.started` | Một công đoạn bắt đầu | `{sequenceNo, source}` |
+| `stage.completed` | Một công đoạn kết thúc | `{sequenceNo, source}` |
+| `stage.paused`, `stage.resumed` | Khách tạm dừng, tiếp tục | `{sequenceNo, source}` |
+| `wash.completed` | Lượt xong: máy báo hoàn tất, hoặc công đoạn cuối của tự rửa xong | `washModel, endedBy?` |
+| `wash.faulted`, `wash.abandoned` | Lỗi sau khi đã trả, hoặc khách không vào rửa | `reason` |
+| `cash.inserted` | Máy nhận tiền giấy báo tiền vào | `{amount, noteId}` |
+| `wash.progress, visit.rated, machine.error, machine.estop, machine.recovered, plc.offline, plc.online, kiosk.started, kiosk.config_applied` | Như trước | |
+
+`source` là `device` (đồng hồ của kiosk hoặc tín hiệu của máy) hoặc `customer` (khách bấm).
+
+Quy ước đã thống nhất với phần máy chủ:
+
+1. **Kiosk chạy, máy chủ ghi.** Kiosk tự chạy bộ đếm theo cùng công thức với máy chủ: `đã chạy = (lúc tạm dừng hoặc bây giờ) − lúc bắt đầu − tổng thời gian tạm dừng`, `còn lại = mục tiêu + gia hạn − đã chạy`.
+2. Sự kiện đến trễ hoặc trùng thì máy chủ bỏ qua êm, không làm hỏng cả lô. Các mã từ chối có thể gặp: `STEP_NOT_FOUND, STEP_NOT_RUNNING, SOURCE_NOT_ALLOWED, PAUSE_NOT_ALLOWED, MIN_DURATION_NOT_REACHED`. Kiosk ghi nhật ký rồi bỏ sự kiện đó khỏi hàng đợi.
+3. Máy chủ **không** tự báo lỗi hay tự kết thúc một lượt theo đồng hồ của nó. Nó chỉ tự hoàn thành công đoạn theo giờ có `autoComplete`, và công đoạn có `timeoutAction = advance` sau khi hết `overtimeLimitSeconds`. Lỗi do kiosk báo bằng `wash.faulted`.
+4. `timeoutAction`: `advance` = quá giờ thêm `overtimeLimitSeconds` thì tự sang công đoạn sau; `end_session` = quá giới hạn thì đóng lượt; `fault` = quá giới hạn thì báo lỗi; `wait` = chờ tiếp.
+5. Kiosk chỉ làm theo trạng thái công đoạn của máy chủ khi `completionSource = staff` (nhân viên xác nhận hoặc bỏ qua trên WashConnect), và khi `targetSeconds` của công đoạn đang chạy tăng lên (nhân viên gia hạn).
+6. Rửa tự động: `stage.started(1)` khi máy nhận lệnh chạy; `stage.started(n)` mỗi khi máy báo sang công đoạn n (máy chủ tự đóng công đoạn trước); `wash.completed` khi máy báo xong, máy chủ đóng mọi công đoạn còn lại. Máy không báo số thứ tự công đoạn thì chỉ có `wash.started` và `wash.completed`.
+7. Tiền giấy: `cash.inserted` được nhận khi lượt đang chờ trả tiền và cấu hình có `cash.acceptor`. Máy chủ tự chuyển đơn sang tiền mặt, đủ tiền thì `paid`, thừa thì ghi credit `overpayment`. Tiền vào sau khi lượt không còn chờ trả thì ghi credit `late_payment` hoặc `duplicate_payment`.

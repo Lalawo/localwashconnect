@@ -15,22 +15,24 @@ import java.util.concurrent.TimeUnit;
 /**
  * "Edge Agent": bộ não của kiosk.
  * - Máy trạng thái của một lượt rửa (nguồn sự thật duy nhất), ghi SQLite trước mỗi lần chuyển.
+ * - Hai hình thức rửa: Rửa tự động (máy chạy, kiosk theo dõi) và Tự rửa (kiosk tự đếm giờ từng công đoạn
+ *   và bật tắt nước, xà phòng). Quy trình, tên và số giây từng công đoạn đều lấy từ cấu hình của WashConnect.
  * - Nói chuyện với máy rửa qua MachineDriver, với WashConnect qua Backend.
  * - Hàng đợi sự kiện (outbox), heartbeat, cấu hình, lệnh từ xa.
  *
  * Mọi thay đổi trạng thái chạy trên MỘT luồng ("agent"), nên không có tranh chấp dữ liệu.
  * Gọi mạng và gọi PLC chạy ở luồng phụ, kết quả được đưa trở lại luồng agent.
  *
- * Nguyên tắc tiền: chỉ máy chủ xác nhận đã trả tiền (qua webhook ngân hàng/ví). Kiosk không bao giờ
- * tự coi là đã trả.
+ * Nguyên tắc tiền: chỉ máy chủ xác nhận đã trả tiền (webhook ngân hàng/ví, nhân viên bấm "Đã thu", hoặc máy chủ
+ * cộng đủ tiền giấy). Kiosk không bao giờ tự coi là đã trả, kể cả khi đã đếm đủ tiền trong máy nhận tiền.
  */
 public final class Agent {
     // ----- Trạng thái phiên -----
     public static final String CREATING = "CREATING", AWAITING_PAYMENT = "AWAITING_PAYMENT", PAID = "PAID",
-        POSITIONING = "POSITIONING", WASHING = "WASHING", COMPLETED = "COMPLETED", EXPIRED = "EXPIRED",
+        POSITIONING = "POSITIONING", SELF_READY = "SELF_READY", WASHING = "WASHING", COMPLETED = "COMPLETED", EXPIRED = "EXPIRED",
         CANCELLED = "CANCELLED", FAULTED = "FAULTED", ABANDONED = "ABANDONED", ERROR = "ERROR";
-
-    static final String[] STEP_NAMES = {"", "Xịt nước áp lực", "Phun bọt", "Chà rửa", "Xả sạch", "Phủ wax", "Sấy khô", "Rửa gầm"};
+    // ----- Hình thức rửa (cùng mã với WashConnect) -----
+    public static final String SELF_WASH = "SELF_WASH", AUTOMATIC_WASH = "AUTOMATIC_WASH";
 
     public interface Hooks {
         /** Lệnh từ xa restart_app. */
@@ -50,17 +52,29 @@ public final class Agent {
 
     private static Thread named(Runnable r, String n) { Thread t = new Thread(r, n); t.setDaemon(true); return t; }
 
+    // ----- Đồng hồ -----
+    private final long wallAtStart = System.currentTimeMillis();
+    private final long nanoAtStart = System.nanoTime();
+    private long clockOffsetMs = 0;       // giờ máy chủ − đồng hồ đơn điệu
+    private Long pendingClockOffset;      // chờ áp dụng khi hết phiên
+    private boolean clockSynced = false;
+    private Long savedWallOffset;         // độ lệch (giờ máy chủ − đồng hồ thiết bị) đã lưu bền
+
     // ----- Dữ liệu chỉ đọc/ghi trên luồng agent -----
     private JSONObject config;
     private String configVersion;
     private JSONObject pendingConfig;
+    private JSONArray catalog = new JSONArray();   // các gói bán được, đã gắn hình thức và công đoạn để hiển thị
+    private JSONArray models = new JSONArray();    // các hình thức rửa đang bán
+    private boolean selfCapable = false;
     private boolean saleEnabledServer = true;
     private String saleDisabledReason;
     private long lastBackendOk = 0;
     private MachineStatus machine = MachineStatus.offline("Đang kết nối");
     private boolean machineSeen = false;
-    private long machineOfflineSince = System.currentTimeMillis();
-    private final long bootTime = System.currentTimeMillis();
+    private boolean machineSeenOnline = false;
+    private long machineOfflineSince;
+    private final long bootMono;
     private boolean recovering = false;
 
     private String sid;                 // phiên hiện tại
@@ -68,8 +82,8 @@ public final class Agent {
     private JSONObject data;
     private long stateSince;
 
-    private boolean inflightCreate, inflightPoll, inflightCancel, inflightStart, inflightIntent;
-    private long nextPollAt, nextCreateAt;
+    private boolean inflightCreate, inflightPoll, inflightCancel, inflightStart, inflightIntent, inflightVisit;
+    private long nextPollAt, nextCreateAt, nextVisitPollAt;
     private int createFailures;
     private boolean inflightHeartbeat, inflightConfig, inflightCommands, inflightFlush;
     private String notice;
@@ -81,9 +95,22 @@ public final class Agent {
     private boolean inflightAnpr;
     private long anprRetryAt = 0;          // lùi lại khi máy chủ chưa hỗ trợ
     private String usedAnprEventId;        // sự kiện đã gắn vào một lượt, không dùng lại
+    // Tự rửa: chức năng thiết bị đang bật theo lệnh gần nhất đã được xác nhận
+    private boolean fnKnown = false;       // sau khi khởi động chưa biết van nào đang mở: phải tắt hết trước
+    private String appliedFn;
+    private long appliedFnUntil;           // (giờ máy chủ) lúc bộ điều khiển sẽ tự tắt
+    private boolean inflightFn;
+    private int fnFailures;
+    private long nextAliveAt;
+    // Tiền mặt
+    private int lastCashPulses = -1;
+    private Boolean cashGateOpen;          // null = chưa biết (vừa khởi động)
+    private boolean inflightCashGate;
 
     public Agent(Backend backend, MachineDriver driver, Store store, KioskSettings settings, KioskLog log) {
         this.backend = backend; this.driver = driver; this.store = store; this.set = settings; this.log = log;
+        this.bootMono = mono();
+        this.machineOfflineSince = bootMono;
     }
 
     public void setHooks(Hooks h) { this.hooks = h; }
@@ -92,10 +119,46 @@ public final class Agent {
     public Store store() { return store; }
 
     // =====================================================================
+    // Đồng hồ
+    // =====================================================================
+    /** Đồng hồ đơn điệu (ms): không nhảy khi Android chỉnh giờ. Dùng cho mọi khoảng chờ trong tiến trình. */
+    private long mono() { return wallAtStart + (System.nanoTime() - nanoAtStart) / 1_000_000L; }
+
+    /** Giờ máy chủ ước lượng (ms): dùng cho mốc lưu bền, thời điểm của sự kiện, và so với thời hạn máy chủ đưa. */
+    private long srv() { return mono() + clockOffsetMs; }
+
+    private static String iso(long epochMs) { return Instant.ofEpochMilli(epochMs).toString(); }
+
+    /** Chỉnh đồng hồ theo serverTime trong phản hồi. Không chỉnh giữa phiên để các bộ đếm đang chạy không bị nhảy. */
+    private void syncClock(String serverTime, long sentMono) {
+        long st = parseTime(serverTime);
+        long rtt = mono() - sentMono;
+        if (st <= 0 || rtt < 0 || rtt > 5000) return;
+        long serverNow = st + rtt / 2;
+        // Lưu độ lệch so với đồng hồ của thiết bị: sau khi khởi động lại (kể cả lúc mất mạng) vẫn ước lượng được giờ máy chủ.
+        long wallOffset = serverNow - System.currentTimeMillis();
+        if (savedWallOffset == null || Math.abs(wallOffset - savedWallOffset) >= 500) {
+            savedWallOffset = wallOffset;
+            store.putString("clock_wall_offset", Long.toString(wallOffset));
+        }
+        long offset = serverNow - mono();
+        if (clockSynced && Math.abs(offset - clockOffsetMs) < 500) return;
+        if (sid != null && !recovering) { pendingClockOffset = offset; return; }
+        clockOffsetMs = offset;
+        clockSynced = true;
+    }
+
+    // =====================================================================
     // Khởi động / dừng
     // =====================================================================
     public void start() {
-        loop.execute(() -> {
+        post(() -> {
+            try { lastCashPulses = Integer.parseInt(store.getString("cash_pulses", "-1")); } catch (Exception e) { lastCashPulses = -1; }
+            // Ước lượng giờ máy chủ từ lần đồng bộ trước, dùng tạm tới khi có phản hồi đầu tiên của máy chủ.
+            try {
+                String saved = store.getString("clock_wall_offset", null);
+                if (saved != null) { savedWallOffset = Long.parseLong(saved); clockOffsetMs = savedWallOffset; }
+            } catch (Exception e) { savedWallOffset = null; }
             JSONObject saved = J.parse(store.getString("config", null));
             if (saved != null) applyConfig(saved, false);
             JSONObject open = store.openSession();
@@ -103,7 +166,7 @@ public final class Agent {
                 sid = open.optString("id");
                 state = open.optString("state");
                 data = open.optJSONObject("data");
-                stateSince = System.currentTimeMillis();
+                stateSince = mono();
                 recovering = true;
                 log.info("Khôi phục phiên dở " + sid + " ở trạng thái " + state);
                 store.audit("recover", sid + " " + state);
@@ -111,7 +174,7 @@ public final class Agent {
             emit("kiosk.started", null, "info", null, null,
                 J.o("softwareVersion", set.softwareVersion, "driver", driver.name(), "recoveredState", state));
         });
-        driver.start(st -> loop.execute(() -> onMachine(st)));
+        driver.start(st -> post(() -> onMachine(st)));
         loop.scheduleWithFixedDelay(this::safeTick, 200, set.tickMs, TimeUnit.MILLISECONDS);
         loop.scheduleWithFixedDelay(this::heartbeat, 1, set.heartbeatS, TimeUnit.SECONDS);
         loop.scheduleWithFixedDelay(() -> fetchConfig(false), 0, set.configRefreshS, TimeUnit.SECONDS);
@@ -127,8 +190,15 @@ public final class Agent {
         driver.stop();
     }
 
+    /** Đưa việc về luồng agent. Sau khi agent đã dừng thì bỏ qua (kết quả của lời gọi mạng hoặc PLC còn dở). */
+    private void post(Runnable r) {
+        try { loop.execute(r); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+
     private void safeTick() {
         try { tick(); } catch (Throwable t) { log.error("Lỗi vòng lặp agent", t); }
+        try { tickCash(); } catch (Throwable t) { log.error("Lỗi theo dõi máy nhận tiền", t); }
+        try { ensureFunction(); } catch (Throwable t) { log.error("Lỗi điều khiển chức năng tự rửa", t); }
         try { snapshot = buildSnapshot(); } catch (Throwable t) { log.error("Lỗi tạo snapshot", t); }
     }
 
@@ -148,14 +218,14 @@ public final class Agent {
         } catch (Exception e) { return "Lỗi: " + e.getMessage(); }
     }
 
-    public void customerCancel() { loop.execute(() -> { if (AWAITING_PAYMENT.equals(state)) cancelVisit("customer_cancelled"); }); }
+    public void customerCancel() { post(() -> { if (AWAITING_PAYMENT.equals(state)) cancelVisit("customer_cancelled"); }); }
 
-    public void changeMethod(String method) { loop.execute(() -> doChangeMethod(method)); }
+    public void changeMethod(String method) { post(() -> doChangeMethod(method)); }
 
-    /** Nút "Dừng" trên màn hình: chỉ là yêu cầu dừng mềm, PLC quyết định. */
+    /** Nút "Dừng" trên màn hình rửa tự động: chỉ là yêu cầu dừng mềm, PLC quyết định. */
     public void customerSoftStop() {
-        loop.execute(() -> {
-            if (!WASHING.equals(state) && !POSITIONING.equals(state)) return;
+        post(() -> {
+            if (isSelf() || (!WASHING.equals(state) && !POSITIONING.equals(state))) return;
             J.put(data, "softStopRequested", true);
             persist(state, "soft_stop_requested");
             plc.execute(() -> {
@@ -165,16 +235,57 @@ public final class Agent {
         });
     }
 
+    /** Tự rửa: khách bấm BẮT ĐẦU RỬA sau khi đã trả tiền. */
+    public void selfStart() { post(() -> { if (SELF_READY.equals(state)) beginSelfWash(); }); }
+
+    /** Tự rửa: khách bấm xong công đoạn đang chạy. Trả null nếu nhận, hoặc mã từ chối (ví dụ MIN_DURATION_NOT_REACHED). */
+    public String stageDone() {
+        return onLoop(() -> {
+            JSONObject cur = selfCurrent();
+            if (cur == null) return "STEP_NOT_RUNNING";
+            StageEngine.Result r = StageEngine.complete(stages(), cur.optInt("sequenceNo"), srv(), StageEngine.SRC_CUSTOMER, false);
+            if (r.error != null) return r.error;
+            applyEngine(r);
+            return null;
+        });
+    }
+
+    public String stagePause() {
+        return onLoop(() -> {
+            JSONObject cur = selfCurrent();
+            if (cur == null) return "STEP_NOT_RUNNING";
+            StageEngine.Result r = StageEngine.pause(stages(), cur.optInt("sequenceNo"), srv(), StageEngine.SRC_CUSTOMER);
+            if (r.error != null) return r.error;
+            applyEngine(r);
+            return null;
+        });
+    }
+
+    public String stageResume() {
+        return onLoop(() -> {
+            JSONObject cur = selfCurrent();
+            if (cur == null) return "STEP_NOT_RUNNING";
+            StageEngine.Result r = StageEngine.resume(stages(), cur.optInt("sequenceNo"), srv(), StageEngine.SRC_CUSTOMER);
+            if (r.error != null) return r.error;
+            applyEngine(r);
+            return null;
+        });
+    }
+
+    private String onLoop(java.util.concurrent.Callable<String> c) {
+        try { return loop.submit(c).get(3, TimeUnit.SECONDS); } catch (Exception e) { return "Lỗi: " + e.getMessage(); }
+    }
+
     /** Bỏ qua màn hình kết quả, về màn hình chờ. */
-    public void dismissResult() { loop.execute(() -> { if (isTerminal(state)) closeSession(); }); }
+    public void dismissResult() { post(() -> { if (isTerminal(state)) closeSession(); }); }
 
     public JSONObject snapshot() { return snapshot; }
 
     // ----- Chức năng nhân viên -----
     public void staffSetPaused(boolean paused) {
-        loop.execute(() -> { store.putString("paused_local", paused ? "1" : "0"); store.audit("staff", paused ? "pause" : "resume"); });
+        post(() -> { store.putString("paused_local", paused ? "1" : "0"); store.audit("staff", paused ? "pause" : "resume"); });
     }
-    public void staffReloadConfig() { loop.execute(() -> fetchConfig(true)); }
+    public void staffReloadConfig() { post(() -> fetchConfig(true)); }
     public String staffResetFault() {
         try {
             driver.resetFault(store.nextSeq());
@@ -190,12 +301,24 @@ public final class Agent {
                 return null;
             }).get(3, TimeUnit.SECONDS);
             if (reason != null) return reason;
-            driver.startProgram(programId, 0, store.nextSeq(), 0);
+            driver.startProgram(programId, 0, store.nextSeq(), 0, null);
             store.audit("staff", "test_program " + programId);
             return null;
         } catch (Exception e) { return e.getMessage(); }
     }
-    /** CHẾ ĐỘ THỬ: giả lập máy chủ nhận được tiền (như webhook ngân hàng). */
+    /** Nhân viên kết thúc một lượt tự rửa đang kẹt (SELF-12). Trả null nếu làm được. */
+    public String staffEndSession() {
+        return onLoop(() -> {
+            if (sid == null || !isSelf()) return "Không có lượt tự rửa nào đang chạy";
+            if (SELF_READY.equals(state)) { store.audit("staff", "end_session " + sid + " (chưa bắt đầu)"); abandon("staff_ended"); return null; }
+            if (!WASHING.equals(state)) return "Lượt này không ở bước rửa";
+            store.audit("staff", "end_session " + sid);
+            StageEngine.finishAll(stages(), srv(), StageEngine.SRC_STAFF);
+            completeSelf("staff");
+            return null;
+        });
+    }
+    /** CHẾ ĐỘ THỬ: giả lập máy chủ nhận được tiền (như webhook ngân hàng, hoặc nhân viên bấm "Đã thu" với tiền mặt). */
     public boolean demoSimulatePayment() {
         if (!(backend instanceof DemoBackend)) return false;
         try {
@@ -204,6 +327,125 @@ public final class Agent {
         } catch (Exception e) { return false; }
     }
     public List<JSONObject> recentSessions() { return store.recentSessions(30); }
+
+    // =====================================================================
+    // Cấu hình: gói, quy trình, công đoạn (tất cả lấy từ WashConnect)
+    // =====================================================================
+
+    /** Quy trình của một gói: theo workflowCode, không có thì quy trình mặc định. null nếu máy chủ không gửi quy trình nào. */
+    private JSONObject workflowOf(JSONObject pkg) {
+        JSONArray ws = config == null ? null : config.optJSONArray("workflows");
+        if (ws == null || ws.length() == 0) return null;
+        String code = J.str(pkg, "workflowCode");
+        JSONObject def = null;
+        for (int i = 0; i < ws.length(); i++) {
+            JSONObject w = ws.optJSONObject(i);
+            if (w == null) continue;
+            if (code != null && code.equals(w.optString("code"))) return w;
+            if (def == null && w.optBoolean("isDefault")) def = w;
+        }
+        if (code != null) return null; // gói trỏ tới quy trình không có tại khoang
+        return def != null ? def : ws.optJSONObject(0);
+    }
+
+    private boolean hasWorkflows() {
+        JSONArray ws = config == null ? null : config.optJSONArray("workflows");
+        return ws != null && ws.length() > 0;
+    }
+
+    /** Hình thức rửa: của quy trình, không có thì của khoang gắn kiosk. */
+    private String modelOf(JSONObject wf) {
+        String m = wf == null ? null : J.str(wf, "washModel");
+        if (m == null && config != null) m = J.str(config, "washModel");
+        if (m == null && config != null) {
+            JSONObject bay = config.optJSONObject("bay");
+            if (bay != null && "SELF_SERVICE_BAY".equals(bay.optString("type"))) m = SELF_WASH;
+        }
+        return SELF_WASH.equals(m) ? SELF_WASH : AUTOMATIC_WASH;
+    }
+
+    private static boolean bareDevice(JSONObject s) {
+        return StageEngine.DEVICE.equals(s.optString("controlType")) && J.str(s, "deviceFunction") == null;
+    }
+
+    /**
+     * Chia quy trình rửa tự động thành ba đoạn theo số thứ tự trong mảng: [0, pre) trước khi máy rửa (đưa xe vào vị trí),
+     * [pre, post) các công đoạn máy rửa (gửi cho máy làm kế hoạch), [post, n) sau khi máy báo xong.
+     */
+    static int[] autoSplit(JSONArray stages) {
+        int n = stages.length(), pre = 0, post = n;
+        while (pre < n && bareDevice(stages.optJSONObject(pre))) pre++;
+        while (post > pre && bareDevice(stages.optJSONObject(post - 1))) post--;
+        return new int[]{pre, post};
+    }
+
+    /** null nếu bán được gói này với thiết bị tại trạm; ngược lại là lý do (CFG-04). */
+    private String unsellableReason(JSONObject pkg) {
+        JSONObject wf = workflowOf(pkg);
+        String model = modelOf(wf);
+        if (!hasWorkflows()) return SELF_WASH.equals(model) ? "máy chủ chưa gửi quy trình tự rửa" : null;
+        if (wf == null) return "không có quy trình " + J.str(pkg, "workflowCode") + " tại khoang này";
+        JSONArray st = wf.optJSONArray("stages");
+        if (st == null || st.length() == 0) return "quy trình " + wf.optString("code") + " không có công đoạn";
+        if (SELF_WASH.equals(model)) {
+            for (int i = 0; i < st.length(); i++) {
+                String fn = J.str(st.optJSONObject(i), "deviceFunction");
+                if (fn != null && !fn.trim().isEmpty() && !driver.supportsFunction(fn.trim().toUpperCase()))
+                    return "thiết bị tại trạm chưa khai báo chức năng " + fn;
+            }
+        }
+        return null;
+    }
+
+    /** Dựng lại danh sách gói bán được, kèm hình thức và các công đoạn để hiển thị. Gọi mỗi khi áp dụng cấu hình. */
+    private void rebuildCatalog() {
+        JSONArray out = new JSONArray();
+        List<String> ms = new ArrayList<>();
+        JSONArray pk = config == null ? null : config.optJSONArray("packages");
+        for (int i = 0; pk != null && i < pk.length(); i++) {
+            JSONObject p = pk.optJSONObject(i);
+            if (p == null) continue;
+            String why = unsellableReason(p);
+            if (why != null) { log.warn("Không bán gói " + p.optString("id") + ": " + why); continue; }
+            JSONObject wf = workflowOf(p);
+            String model = modelOf(wf);
+            JSONObject e = J.copy(p);
+            J.put(e, "washModel", model);
+            if (wf != null) {
+                JSONArray st = StageEngine.normalizeAll(wf.optJSONArray("stages"));
+                int[] sp = SELF_WASH.equals(model) ? new int[]{0, st.length()} : autoSplit(st);
+                JSONArray disp = new JSONArray();
+                double total = 0;
+                for (int k = sp[0]; k < sp[1]; k++) {
+                    JSONObject s = st.optJSONObject(k);
+                    disp.put(J.o("name", s.optString("stageName"), "seconds", (int) Math.round(s.optDouble("targetSeconds"))));
+                    total += s.optDouble("targetSeconds");
+                }
+                J.put(e, "workflowCode", wf.optString("code"));
+                J.put(e, "workflowName", wf.optString("name"));
+                J.put(e, "stages", disp);
+                J.put(e, "totalSeconds", (int) Math.round(total));
+            }
+            out.put(e);
+            if (!ms.contains(model)) ms.add(model);
+        }
+        ms.sort((a, b) -> a.equals(b) ? 0 : SELF_WASH.equals(a) ? -1 : 1); // Tự rửa đứng trước
+        catalog = out;
+        models = new JSONArray(ms);
+        selfCapable = ms.contains(SELF_WASH);
+    }
+
+    private JSONObject catalogEntry(String id) {
+        for (int i = 0; i < catalog.length(); i++)
+            if (id != null && id.equals(String.valueOf(catalog.optJSONObject(i).opt("id")))) return catalog.optJSONObject(i);
+        return null;
+    }
+
+    // ----- Phiên hiện tại -----
+    private boolean isSelf() { return data != null && SELF_WASH.equals(data.optString("washModel")); }
+    private JSONArray stages() { return data == null ? null : data.optJSONArray("stages"); }
+    private boolean selfWashing() { return sid != null && WASHING.equals(state) && isSelf() && !recovering; }
+    private JSONObject selfCurrent() { return selfWashing() && stages() != null ? StageEngine.current(stages()) : null; }
 
     // =====================================================================
     // Máy trạng thái
@@ -222,7 +464,7 @@ public final class Agent {
 
     /** Khách đánh giá 1–5 sao ở màn hình rửa xong (thay khâu kiểm tra chất lượng). */
     public void rate(int stars) {
-        loop.execute(() -> {
+        post(() -> {
             if (!COMPLETED.equals(state) || stars < 1 || stars > 5 || data.has("stars")) return;
             J.put(data, "stars", stars);
             persist(state, "rated " + stars);
@@ -233,7 +475,7 @@ public final class Agent {
     private String doSelect(String packageId, List<String> optionCodes, String method, String plate, String phone) {
         String block = salesBlockReason();
         if (block != null) return block;
-        JSONObject pkg = findPackage(packageId);
+        JSONObject pkg = catalogEntry(packageId);
         if (pkg == null) return "Gói không tồn tại";
         if (method == null || method.isEmpty()) method = "vietqr";
         if (!methods().contains(method)) return "Phương thức thanh toán chưa bật";
@@ -251,11 +493,21 @@ public final class Agent {
                 }
             }
         }
+        JSONObject wf = workflowOf(pkg);
+        String model = pkg.optString("washModel", AUTOMATIC_WASH);
         sid = UUID.randomUUID().toString();
         data = J.o("packageId", pkg.optString("id"), "packageName", pkg.optString("name"),
             "programId", pkg.optInt("programId", 1), "optionsMask", mask, "optionCodes", chosen,
             "durationS", pkg.optInt("durationSeconds", 300), "steps", pkg.optJSONArray("steps"),
-            "amount", amount, "method", method, "createdAt", Instant.now().toString());
+            "amount", amount, "method", method, "createdAt", iso(srv()), "washModel", model);
+        if (wf != null) {
+            // Bản chụp quy trình lấy từ cấu hình; khi máy chủ trả steps[] lúc tạo lượt thì bản của máy chủ thay thế.
+            J.put(data, "workflowCode", wf.optString("code"));
+            J.put(data, "workflowName", wf.optString("name"));
+            J.put(data, "workflowVersion", wf.optInt("version"));
+            J.put(data, "stages", StageEngine.normalizeAll(wf.optJSONArray("stages")));
+            if (pkg.has("totalSeconds") && AUTOMATIC_WASH.equals(model)) J.put(data, "durationS", pkg.optInt("totalSeconds"));
+        }
         JSONObject det = currentDetection();
         if (plate != null) {
             J.put(data, "plateNumber", plate);
@@ -268,11 +520,12 @@ public final class Agent {
         if (det != null) { usedAnprEventId = J.str(det, "eventId"); detection = null; }
         if (phone != null) J.put(data, "customerPhone", phone);
         state = CREATING;
-        stateSince = System.currentTimeMillis();
+        stateSince = mono();
         createFailures = 0;
         nextCreateAt = 0;
         store.saveSession(sid, state, data, false, "created");
-        store.audit("session", sid + " chọn " + pkg.optString("id") + " " + amount + "đ " + method);
+        store.audit("session", sid + " chọn " + pkg.optString("id") + " " + amount + "đ " + method
+            + (wf != null ? " quy trình " + wf.optString("code") : ""));
         tick();
         return null;
     }
@@ -280,7 +533,7 @@ public final class Agent {
     private void setState(String to, String note) {
         String from = state;
         state = to;
-        stateSince = System.currentTimeMillis();
+        stateSince = mono();
         persist(to, note);
         log.info("Phiên " + sid + ": " + from + " -> " + to + (note != null ? " (" + note + ")" : ""));
     }
@@ -294,6 +547,7 @@ public final class Agent {
         store.saveSession(sid, state, data, true, "closed");
         sid = null; state = null; data = null;
         lastProgressStep = -1;
+        if (pendingClockOffset != null) { clockOffsetMs = pendingClockOffset; clockSynced = true; pendingClockOffset = null; }
         if (pendingConfig != null) { applyConfig(pendingConfig, true); pendingConfig = null; }
     }
 
@@ -309,11 +563,13 @@ public final class Agent {
     }
 
     private void tick() {
-        long now = System.currentTimeMillis();
+        long now = mono();
         if (sid == null) return;
 
         if (recovering) {
-            if (!machineSeen && now - bootTime < set.recoveryWaitS * 1000L) return;
+            if (!machineSeen && now - bootMono < set.recoveryWaitS * 1000L) return;
+            // Tự rửa cần giờ đáng tin để tính tiếp bộ đếm: chờ thêm vài giây cho lần đồng bộ giờ đầu tiên.
+            if (isSelf() && WASHING.equals(state) && !clockSynced && now - bootMono < Math.min(set.recoveryWaitS, 5) * 1000L) return;
             recovering = false;
             recover();
             if (sid == null) return;
@@ -325,20 +581,29 @@ public final class Agent {
                 break;
             case AWAITING_PAYMENT: {
                 long exp = parseTime(J.str(payment(), "expiresAt"));
-                if (exp > 0 && now > exp + 3000) { if (!inflightCancel) cancelVisit("payment_timeout"); }
+                // Khách đã đút đủ tiền giấy mà máy chủ chưa kịp xác nhận (mạng chậm): chờ thêm 2 phút rồi mới hủy.
+                if (exp > 0 && data.optInt("cashInserted") >= data.optInt("amount")) exp += 120_000L;
+                if (exp > 0 && srv() > exp + 3000) { if (!inflightCancel) cancelVisit("payment_timeout"); }
                 else if (!inflightPoll && now >= nextPollAt) pollPayment();
                 break;
             }
             case PAID:
                 if (inflightStart) break;
-                if (machine.online && machine.state == MachineStatus.READY) startMachine();
-                else if (now - stateSince > set.paidMachineWaitS * 1000L) fault("machine_unavailable", "Máy không sẵn sàng sau khi khách đã trả tiền");
+                if (machine.online && machine.state == MachineStatus.READY) {
+                    if (isSelf()) setState(SELF_READY, "chờ khách bấm bắt đầu");
+                    else startMachine();
+                } else if (now - stateSince > set.paidMachineWaitS * 1000L) fault("machine_unavailable", "Máy không sẵn sàng sau khi khách đã trả tiền");
+                break;
+            case SELF_READY:
+                if (machineFaulted()) fault(machine.state == MachineStatus.ESTOP ? "estop" : "machine_error", "Máy báo lỗi " + machine.errorCode);
+                else if (now - stateSince > set.selfStartTimeoutS * 1000L) abandon("start_timeout");
                 break;
             case POSITIONING:
                 syncWithMachine();
                 if (POSITIONING.equals(state) && now - stateSince > set.positioningTimeoutS * 1000L) abandon("positioning_timeout");
                 break;
             case WASHING:
+                if (isSelf()) { tickSelf(); break; }
                 syncWithMachine();
                 if (WASHING.equals(state) && !machine.online && now - machineOfflineSince > set.washingOfflineFaultS * 1000L)
                     fault("plc_offline", "Mất kết nối máy rửa khi đang rửa");
@@ -349,28 +614,50 @@ public final class Agent {
         retryPendingCancels();
     }
 
+    private boolean machineFaulted() {
+        return machine.online && (machine.state == MachineStatus.FAULT || machine.state == MachineStatus.ESTOP);
+    }
+
     /** Sau khi mất điện/khởi động lại: đối chiếu phiên dở với trạng thái thật của máy. */
     private void recover() {
         switch (state) {
             case PAID:
-                if (data.has("seq") && machine.online && machine.ackSeq == data.optInt("seq")) {
+                if (!isSelf() && data.has("seq") && machine.online && machine.ackSeq == data.optInt("seq")) {
                     setState(POSITIONING, "recovered: PLC đã nhận lệnh trước khi mất điện");
                     syncWithMachine();
                 }
                 break; // chưa gửi lệnh: luồng PAID bình thường sẽ gửi
             case POSITIONING:
-            case WASHING:
                 J.put(data, "recovered", true);
                 syncWithMachine();
                 break;
-            default:
+            case WASHING:
+                J.put(data, "recovered", true);
+                if (isSelf()) recoverSelf(); else syncWithMachine();
                 break;
+            default:
+                break; // SELF_READY: thời gian chờ khách bấm Bắt đầu tính lại từ đầu
         }
     }
 
+    /** Mất điện giữa lúc tự rửa (SELF-10): gián đoạn ngắn thì chạy tiếp theo mốc đã lưu, dài thì dừng lượt để khách được ghi credit. */
+    private void recoverSelf() {
+        long alive = 0;
+        try { alive = Long.parseLong(store.getString("alive_at", "0")); } catch (Exception ignored) { }
+        long gap = srv() - alive;
+        if (alive <= 0 || gap < -5000 || gap > set.selfRecoveryMaxGapS * 1000L || stages() == null) {
+            store.audit("recover", sid + " tự rửa gián đoạn " + (alive <= 0 ? "không rõ" : (gap / 1000) + " giây") + ": dừng lượt");
+            fault("power_loss", "Kiosk bị gián đoạn khi khách đang tự rửa");
+            return;
+        }
+        store.audit("recover", sid + " tự rửa gián đoạn " + (gap / 1000) + " giây: chạy tiếp");
+        persist(state, "recovered");
+    }
+
+    // ----- Rửa tự động: theo dõi máy -----
     private void syncWithMachine() {
         if (!machine.online) return;
-        long sinceStart = System.currentTimeMillis() - stateSince;
+        long sinceStart = mono() - stateSince;
         int st = machine.state;
         if (st == MachineStatus.FAULT || st == MachineStatus.ESTOP) {
             fault(st == MachineStatus.ESTOP ? "estop" : "machine_error", "Máy báo lỗi " + machine.errorCode);
@@ -390,8 +677,19 @@ public final class Agent {
                 lastProgressStep = machine.step;
                 emit("wash.progress", visitId(), "info", null, null,
                     J.o("step", machine.step, "remainingSeconds", machine.remainingS));
+                onMachineStage(machine.step);
             }
         }
+    }
+
+    /** Máy báo đang chạy công đoạn thứ `index` của kế hoạch (1..N): ghi lại và báo máy chủ (AUTO-02). */
+    private void onMachineStage(int index) {
+        JSONArray st = stages();
+        if (st == null || index <= 0) return;
+        int[] sp = autoSplit(st);
+        int pos = sp[0] + index - 1;
+        if (pos < sp[0] || pos >= sp[1]) return;
+        applyEngine(StageEngine.startStage(st, st.optJSONObject(pos).optInt("sequenceNo"), srv(), StageEngine.SRC_DEVICE));
     }
 
     private boolean counterAdvanced() {
@@ -400,19 +698,30 @@ public final class Agent {
     }
 
     private void toWashing() {
-        J.put(data, "startedAt", Instant.now().toString());
+        long at = srv();
+        J.put(data, "startedAt", iso(at));
+        J.put(data, "washStartedMs", at);
         setState(WASHING, null);
-        emit("wash.started", visitId(), "info", null, null,
+        JSONArray st = stages();
+        if (st != null) {
+            // Công đoạn "đưa xe vào vị trí" xong, công đoạn rửa đầu tiên bắt đầu.
+            int[] sp = autoSplit(st);
+            if (sp[0] < sp[1]) applyEngineAt(StageEngine.startStage(st, st.optJSONObject(sp[0]).optInt("sequenceNo"), at, StageEngine.SRC_DEVICE));
+        }
+        emitAt("wash.started", visitId(), "info", null, null,
             J.o("sessionSeq", data.optInt("seq"), "programId", data.optInt("programId"), "optionsMask", data.optInt("optionsMask"),
-                "localSessionId", sid));
+                "washModel", data.optString("washModel"), "workflowCode", J.str(data, "workflowCode"), "localSessionId", sid), at);
     }
 
+    /** Rửa tự động: máy báo xong là lượt đóng (AUTO-03). */
     private void complete() {
-        J.put(data, "completedAt", Instant.now().toString());
+        long at = srv();
+        J.put(data, "completedAt", iso(at));
+        if (stages() != null) StageEngine.finishAll(stages(), at, StageEngine.SRC_DEVICE);
         setState(COMPLETED, null);
-        emit("wash.completed", visitId(), "info", null, null,
+        emitAt("wash.completed", visitId(), "info", null, null,
             J.o("sessionSeq", data.optInt("seq"), "counters", J.o("washes", machine.washCounter),
-                "recovered", data.optBoolean("recovered")));
+                "washModel", data.optString("washModel"), "recovered", data.optBoolean("recovered")), at);
         store.audit("session", sid + " rửa xong");
     }
 
@@ -421,19 +730,239 @@ public final class Agent {
         J.put(data, "errorCode", machine.errorCode);
         setState(FAULTED, reason);
         emit("wash.faulted", visitId(), "error", machine.errorCode > 0 ? Integer.toString(machine.errorCode) : null, message,
-            J.o("reason", reason, "sessionSeq", data.optInt("seq"), "localSessionId", sid));
+            J.o("reason", reason, "sessionSeq", data.optInt("seq"), "washModel", data.optString("washModel"), "localSessionId", sid));
         store.audit("money", sid + " lỗi sau khi đã trả tiền (" + reason + "), máy chủ sẽ ghi credit cho khách");
     }
 
     private void abandon(String reason) {
         J.put(data, "failReason", reason);
-        if (machine.online && machine.state == MachineStatus.WAITING_POSITION) {
+        if (!isSelf() && machine.online && machine.state == MachineStatus.WAITING_POSITION) {
             plc.execute(() -> { try { driver.softStop(store.nextSeq()); } catch (Exception e) { log.warn("Dừng mềm: " + e.getMessage()); } });
         }
         setState(ABANDONED, reason);
-        emit("wash.abandoned", visitId(), "warning", null, "Khách đã trả tiền nhưng không vào vị trí",
-            J.o("reason", reason, "localSessionId", sid));
+        emit("wash.abandoned", visitId(), "warning", null,
+            isSelf() ? "Khách đã trả tiền nhưng không bắt đầu tự rửa" : "Khách đã trả tiền nhưng không vào vị trí",
+            J.o("reason", reason, "washModel", data.optString("washModel"), "localSessionId", sid));
         store.audit("money", sid + " khách không vào rửa (" + reason + "), máy chủ sẽ ghi credit");
+    }
+
+    // =====================================================================
+    // Tự rửa: kiosk tự chạy từng công đoạn
+    // =====================================================================
+    private void beginSelfWash() {
+        JSONArray st = stages();
+        if (st == null || st.length() == 0) { fault("no_workflow", "Lượt tự rửa không có công đoạn nào"); return; }
+        long at = srv();
+        J.put(data, "startedAt", iso(at));
+        J.put(data, "washStartedMs", at);
+        store.putString("alive_at", Long.toString(at));
+        setState(WASHING, "khách bấm bắt đầu");
+        emitAt("wash.started", visitId(), "info", null, null,
+            J.o("washModel", SELF_WASH, "workflowCode", J.str(data, "workflowCode"), "localSessionId", sid), at);
+        applyEngine(StageEngine.startSession(st, at));
+        store.audit("session", sid + " bắt đầu tự rửa");
+    }
+
+    private void tickSelf() {
+        long now = mono(), t = srv();
+        if (machineFaulted()) { fault(machine.state == MachineStatus.ESTOP ? "estop" : "machine_error", "Máy báo lỗi " + machine.errorCode); return; }
+        if (!machine.online && now - machineOfflineSince > set.selfOfflineFaultS * 1000L) {
+            fault("plc_offline", "Mất kết nối bộ điều khiển khi khách đang tự rửa");
+            return;
+        }
+        JSONArray st = stages();
+        // Tạm dừng quá lâu thì tự chạy tiếp, để khoang không bị giữ mãi (SELF-06).
+        JSONObject cur = StageEngine.current(st);
+        if (cur != null && cur.has("pausedAt") && t - cur.optLong("pausedAt") > set.pauseMaxS * 1000L)
+            applyEngine(StageEngine.resume(st, cur.optInt("sequenceNo"), t, StageEngine.SRC_DEVICE));
+        if (!selfWashing()) return;
+        applyEngine(StageEngine.advance(st, t));
+        if (!selfWashing()) return;
+        if (now >= nextAliveAt) { nextAliveAt = now + 2000; store.putString("alive_at", Long.toString(t)); }
+        if (!inflightVisit && now >= nextVisitPollAt) pollVisit();
+    }
+
+    /** Ghi kết quả của bộ đếm: gửi sự kiện stage.*, lưu phiên, xử lý khi hết quy trình. */
+    private void applyEngine(StageEngine.Result r) {
+        applyEngineAt(r);
+        if (r.outcome != null && selfWashing()) {
+            if (StageEngine.OUT_FAULT.equals(r.outcome)) fault("stage_timeout", "Công đoạn " + r.outcomeSeq + " quá giờ");
+            else completeSelf(r.outcome);
+        }
+    }
+
+    private void applyEngineAt(StageEngine.Result r) {
+        for (StageEngine.Ev e : r.events) {
+            // Việc do nhân viên quyết định trên WashConnect thì máy chủ đã biết: không gửi ngược lại.
+            if (StageEngine.SRC_STAFF.equals(e.source)) continue;
+            emitAt(e.type, visitId(), "info", null, null,
+                J.o("sequenceNo", e.seq, "source", StageEngine.SRC_CUSTOMER.equals(e.source) ? "customer" : "device"), e.at);
+        }
+        if (r.changed) persist(state, null);
+    }
+
+    private void completeSelf(String outcome) {
+        long at = srv();
+        J.put(data, "completedAt", iso(at));
+        J.put(data, "selfOutcome", outcome);
+        setState(COMPLETED, outcome);
+        emitAt("wash.completed", visitId(), "info", null, null,
+            J.o("washModel", SELF_WASH, "outcome", outcome, "endedBy", "staff".equals(outcome) ? "staff" : null,
+                "recovered", data.optBoolean("recovered")), at);
+        store.audit("session", sid + " tự rửa xong (" + outcome + ")");
+    }
+
+    /**
+     * Bật đúng chức năng của công đoạn đang chạy, tắt khi công đoạn kết thúc, tạm dừng hoặc lượt đóng (SELF-03).
+     * Sau khi khởi động, việc đầu tiên là tắt hết vì chưa biết van nào đang mở (SELF-10).
+     */
+    private void ensureFunction() {
+        if (inflightFn || !machine.online) return;
+        JSONArray st = selfWashing() ? stages() : null;
+        JSONObject cur = st == null ? null : StageEngine.current(st);
+        String want = st == null ? null : StageEngine.desiredFunction(st);
+        long t = srv();
+        long until = want == null ? 0 : StageEngine.expiryAt(cur);
+        if (!fnKnown) {
+            // Trạm không bán tự rửa thì không gửi lệnh chức năng nào cả (PLC có thể không biết lệnh này).
+            if (!selfCapable && (sid == null || !isSelf())) return;
+            sendFunction(null, 0, 0);
+            return;
+        }
+        boolean same = want == null ? appliedFn == null : want.equals(appliedFn);
+        // Cùng chức năng nhưng công đoạn kéo dài hơn giới hạn đã gửi (nhân viên gia hạn, hoặc vừa tiếp tục sau tạm dừng): gửi lại.
+        if (same && (want == null || appliedFnUntil >= until)) return;
+        if (want == null) { sendFunction(null, 0, 0); return; }
+        int maxS = (int) Math.max(1, Math.ceil((until - t) / 1000.0)) + set.functionGuardS;
+        sendFunction(want, maxS, t + maxS * 1000L - set.functionGuardS * 1000L);
+    }
+
+    private void sendFunction(final String fn, final int maxS, final long until) {
+        inflightFn = true;
+        final int seq = store.nextSeq();
+        final String key = sid;
+        plc.execute(() -> {
+            Exception err = null;
+            try { driver.setFunction(fn, maxS, seq); } catch (Exception e) { err = e; }
+            final Exception fe = err;
+            post(() -> {
+                inflightFn = false;
+                if (fe == null) {
+                    boolean changed = !fnKnown || (fn == null ? appliedFn != null : !fn.equals(appliedFn));
+                    fnKnown = true; appliedFn = fn; appliedFnUntil = until; fnFailures = 0;
+                    if (changed) store.audit("plc", fn == null ? "Tắt mọi chức năng tự rửa" : "Bật " + fn + " tối đa " + maxS + " giây");
+                    return;
+                }
+                fnFailures++;
+                log.warn("Lệnh chức năng " + (fn == null ? "TẮT" : fn) + " thất bại lần " + fnFailures + ": " + fe.getMessage());
+                if (fnFailures < set.functionMaxFailures) return;
+                fnFailures = 0;
+                if (fn != null && key != null && key.equals(sid) && selfWashing()) {
+                    fault("function_failed", "Không bật được " + fn + ": " + fe.getMessage());
+                } else if (fn == null) {
+                    // Không tắt được sau nhiều lần: báo về máy chủ để nhân viên kiểm tra, rồi thôi không gửi dồn dập nữa.
+                    fnKnown = true; appliedFn = null; appliedFnUntil = 0;
+                    emit("machine.error", visitIdOrNull(), "error", "function_off_failed", "Không gửi được lệnh tắt chức năng tự rửa: " + fe.getMessage(), null);
+                    store.audit("plc", "KHÔNG gửi được lệnh tắt chức năng tự rửa: " + fe.getMessage());
+                }
+            });
+        });
+    }
+
+    /** Hỏi máy chủ về lượt đang tự rửa, để làm theo nhân viên (SELF-11). Mất mạng thì bỏ qua, kiosk vẫn tự chạy. */
+    private void pollVisit() {
+        inflightVisit = true;
+        final String key = sid, vid = visitId();
+        if (vid == null) { inflightVisit = false; nextVisitPollAt = mono() + set.visitPollMs; return; }
+        net.execute(() -> {
+            JSONObject v = null;
+            try { v = backend.getVisit(vid); } catch (ApiException e) { if (!e.isNetwork()) log.warn("Hỏi lượt: " + e.getMessage()); }
+            final JSONObject fv = v;
+            post(() -> {
+                inflightVisit = false;
+                nextVisitPollAt = mono() + set.visitPollMs;
+                if (fv == null) return;
+                backendOk();
+                if (key.equals(sid) && selfWashing()) applyServerSteps(fv.optJSONArray("steps"));
+            });
+        });
+    }
+
+    /** Chỉ làm theo máy chủ ở hai việc: nhân viên xác nhận/bỏ qua một công đoạn, và nhân viên gia hạn. */
+    private void applyServerSteps(JSONArray remote) {
+        JSONArray local = stages();
+        if (remote == null || local == null) return;
+        boolean extended = false;
+        for (int i = 0; i < remote.length() && selfWashing(); i++) {
+            JSONObject rs = remote.optJSONObject(i);
+            JSONObject ls = rs == null ? null : StageEngine.find(local, rs.optInt("sequenceNo"));
+            if (ls == null) continue;
+            String rst = rs.optString("status");
+            boolean rdone = StageEngine.COMPLETED.equals(rst) || StageEngine.SKIPPED.equals(rst);
+            if (rdone && "staff".equals(J.str(rs, "completionSource")) && !StageEngine.isDone(ls)) {
+                StageEngine.Result r = StageEngine.complete(local, ls.optInt("sequenceNo"), srv(), StageEngine.SRC_STAFF, StageEngine.SKIPPED.equals(rst));
+                if (r.error == null) {
+                    store.audit("staff", "Nhân viên " + (StageEngine.SKIPPED.equals(rst) ? "bỏ qua" : "xác nhận") + " công đoạn " + ls.optInt("sequenceNo") + " trên WashConnect");
+                    applyEngine(r);
+                }
+            } else if (StageEngine.isLive(ls) && rs.has("targetSeconds") && StageEngine.extendTo(ls, rs.optDouble("targetSeconds"))) {
+                extended = true;
+                store.audit("staff", "Nhân viên gia hạn công đoạn " + ls.optInt("sequenceNo") + " lên " + rs.optDouble("targetSeconds") + " giây");
+            }
+        }
+        if (extended && selfWashing()) persist(state, "extended");
+    }
+
+    // =====================================================================
+    // Tiền mặt
+    // =====================================================================
+    private JSONObject cashCfg() {
+        JSONObject p = config == null ? null : config.optJSONObject("payment");
+        return p == null ? null : p.optJSONObject("cash");
+    }
+    /** Nhân viên xác nhận trên WashConnect. Máy chủ liệt kê cash mà không nói rõ cách nào thì coi là cách này. */
+    private boolean cashStaff() { JSONObject c = cashCfg(); return c == null || c.optBoolean("staff"); }
+    /** Máy nhận tiền giấy: máy chủ cho phép VÀ thiết bị đã khai báo trên kiosk. */
+    private boolean cashAcceptor() { JSONObject c = cashCfg(); return c != null && c.optBoolean("acceptor") && driver.supportsCash(); }
+
+    /** Theo dõi bộ đếm của máy nhận tiền và mở/khóa khe nhận tiền. Chạy mỗi nhịp, kể cả khi không có phiên (CASH-04). */
+    private void tickCash() {
+        if (!driver.supportsCash()) return;
+        if (machine.online && machine.cashPulses >= 0) {
+            int cur = machine.cashPulses;
+            if (lastCashPulses < 0) { lastCashPulses = cur; store.putString("cash_pulses", Integer.toString(cur)); }
+            int delta = (cur - lastCashPulses) & 0xffff;
+            if (delta > 0) {
+                lastCashPulses = cur;
+                store.putString("cash_pulses", Integer.toString(cur));
+                // Bộ đếm nhảy bất thường (PLC khởi động lại, đổi module): không coi là tiền.
+                if (delta > 2000) store.audit("money", "Bộ đếm máy nhận tiền nhảy " + delta + " xung, bỏ qua");
+                else onCashInserted(delta * set.cashPulseValue);
+            }
+        }
+        boolean want = AWAITING_PAYMENT.equals(state) && !recovering && cashAcceptor() && "cash".equals(data.optString("method"));
+        if (machine.online && !inflightCashGate && (cashGateOpen == null || cashGateOpen != want)) {
+            inflightCashGate = true;
+            plc.execute(() -> {
+                boolean ok = true;
+                try { driver.setCashEnabled(want); } catch (Exception e) { ok = false; log.warn("Mở/khóa máy nhận tiền: " + e.getMessage()); }
+                final boolean fok = ok;
+                post(() -> { inflightCashGate = false; if (fok) cashGateOpen = want; });
+            });
+        }
+    }
+
+    private void onCashInserted(int amount) {
+        String vid = sid == null ? null : visitId();
+        if (sid != null && data != null) {
+            J.put(data, "cashInserted", data.optInt("cashInserted") + amount);
+            J.put(data, "cashNotes", data.optInt("cashNotes") + 1);
+            persist(state, "cash +" + amount);
+        }
+        // Lưu bền trước, gửi sau: sự kiện tiền không bao giờ mất và không gửi trùng (eventId).
+        emit("cash.inserted", vid, "info", null, null, J.o("amount", amount, "noteId", UUID.randomUUID().toString()));
+        store.audit("money", "Máy nhận tiền: +" + amount + "đ" + (vid != null ? " cho lượt " + vid : " (không có lượt đang chờ)"));
+        if (AWAITING_PAYMENT.equals(state)) { nextPollAt = 0; flushOutbox(); }
     }
 
     // ----- Gọi máy chủ: tạo lượt -----
@@ -443,6 +972,7 @@ public final class Agent {
         final String idemKey = data.optString("createKey", sid);
         final JSONObject body = J.o("packageId", data.optString("packageId"), "optionCodes", data.optJSONArray("optionCodes"),
             "expectedAmount", data.optInt("amount"), "configVersion", configVersion, "localSessionId", sid);
+        if (data.has("workflowCode")) J.put(body, "workflowCode", data.optString("workflowCode"));
         if (data.has("plateNumber")) J.put(body, "plateNumber", data.optString("plateNumber"));
         if (data.has("customerPhone")) J.put(body, "customerPhone", data.optString("customerPhone"));
         if (data.has("plateSource")) J.put(body, "plateSource", data.optString("plateSource"));
@@ -457,7 +987,7 @@ public final class Agent {
             } catch (ApiException e) { err = e; }
             final JSONObject v = visit, in = intent;
             final ApiException fe = err;
-            loop.execute(() -> {
+            post(() -> {
                 inflightCreate = false;
                 if (!key.equals(sid) || !CREATING.equals(state)) return;
                 if (v != null) {
@@ -465,19 +995,21 @@ public final class Agent {
                     J.put(data, "visitId", String.valueOf(v.opt("id")));
                     J.put(data, "visitCode", v.optString("code", null));
                     J.put(data, "payment", in != null ? in : v.optJSONObject("payment"));
+                    adoptServerWorkflow(v);
                     if (fe != null) {
-                        // Tạo lượt được nhưng ví lỗi: quay về VietQR để khách vẫn trả được
+                        // Tạo lượt được nhưng cách trả đã chọn lỗi: quay về VietQR để khách vẫn trả được
                         J.put(data, "method", "vietqr");
-                        showNotice("Ví này đang lỗi, mời quét mã chuyển khoản ngân hàng");
+                        showNotice("cash".equals(method) ? "Chưa nhận được tiền mặt lúc này, mời quét mã chuyển khoản"
+                            : "Ví này đang lỗi, mời quét mã chuyển khoản ngân hàng");
                     }
-                    nextPollAt = System.currentTimeMillis() + set.paymentPollMs;
+                    nextPollAt = mono() + set.paymentPollMs;
                     setState(AWAITING_PAYMENT, "visit " + J.str(data, "visitId"));
                     return;
                 }
                 if (fe.isNetwork()) {
                     createFailures++;
                     if (createFailures >= 3) { J.put(data, "failReason", "backend_offline"); setState(ERROR, fe.getMessage()); }
-                    else nextCreateAt = System.currentTimeMillis() + 2000;
+                    else nextCreateAt = mono() + 2000;
                     return;
                 }
                 if (("ANPR_ALREADY_USED".equals(fe.code) || "ANPR_NOT_FOUND".equals(fe.code)) && data.has("anprEventId")) {
@@ -491,16 +1023,32 @@ public final class Agent {
                 }
                 J.put(data, "failReason", fe.code != null ? fe.code : ("HTTP_" + fe.status));
                 J.put(data, "failMessage", fe.getMessage());
-                if (fe.status == 422) fetchConfig(true); // giá đổi: tải lại cấu hình
+                if (fe.status == 422) fetchConfig(true); // giá hoặc quy trình đổi: tải lại cấu hình
                 setState(ERROR, fe.getMessage());
             });
         });
     }
 
+    /** Máy chủ trả bản chụp quy trình của lượt (steps[]): dùng bản đó thay cho bản lấy từ cấu hình (MODE-02). */
+    private void adoptServerWorkflow(JSONObject visit) {
+        JSONArray steps = visit.optJSONArray("steps");
+        if (steps == null || steps.length() == 0) return;
+        J.put(data, "stages", StageEngine.normalizeAll(steps));
+        String model = J.str(visit, "washModel");
+        if (SELF_WASH.equals(model) || AUTOMATIC_WASH.equals(model)) J.put(data, "washModel", model);
+        JSONObject wf = visit.optJSONObject("workflow");
+        if (wf != null) {
+            J.put(data, "workflowCode", wf.optString("code", data.optString("workflowCode")));
+            J.put(data, "workflowVersion", wf.optInt("version", data.optInt("workflowVersion")));
+            if (wf.has("name")) J.put(data, "workflowName", wf.optString("name"));
+        }
+    }
+
     private void doChangeMethod(String method) {
         if (!AWAITING_PAYMENT.equals(state) || inflightIntent) return;
-        if (method.equals(data.optString("method"))) return;
+        if (method == null || method.equals(data.optString("method"))) return;
         if (!methods().contains(method)) return;
+        if (data.optInt("cashInserted") > 0) { showNotice("Máy đã nhận tiền giấy nên không đổi cách trả được"); return; }
         inflightIntent = true;
         final String key = sid, vid = visitId();
         net.execute(() -> {
@@ -508,7 +1056,7 @@ public final class Agent {
             try { p = backend.createPaymentIntent(vid, method, UUID.randomUUID().toString()); }
             catch (ApiException e) { err = e; }
             final JSONObject fp = p; final ApiException fe = err;
-            loop.execute(() -> {
+            post(() -> {
                 inflightIntent = false;
                 if (!key.equals(sid) || !AWAITING_PAYMENT.equals(state)) return;
                 if (fp != null) {
@@ -518,7 +1066,9 @@ public final class Agent {
                     J.put(data, "method", method);
                     persist(state, "method " + method);
                 } else {
-                    showNotice(fe.isNetwork() ? "Mất kết nối, mời thử lại" : "Phương thức này đang lỗi, mời chọn cách khác");
+                    showNotice(fe.isNetwork() ? "Mất kết nối, mời thử lại"
+                        : "CASH_IN_PROGRESS".equals(fe.code) ? "Máy đã nhận tiền giấy nên không đổi cách trả được"
+                        : "Phương thức này đang lỗi, mời chọn cách khác");
                 }
             });
         });
@@ -532,9 +1082,9 @@ public final class Agent {
             JSONObject r = null; ApiException err = null;
             try { r = backend.getPayment(vid); } catch (ApiException e) { err = e; }
             final JSONObject fr = r; final ApiException fe = err;
-            loop.execute(() -> {
+            post(() -> {
                 inflightPoll = false;
-                nextPollAt = System.currentTimeMillis() + set.paymentPollMs;
+                nextPollAt = mono() + set.paymentPollMs;
                 if (fr == null) { if (fe != null && !fe.isNetwork()) log.warn("Hỏi tiền lỗi: " + fe.getMessage()); return; }
                 backendOk();
                 if (!key.equals(sid)) return;
@@ -547,10 +1097,22 @@ public final class Agent {
         if (!AWAITING_PAYMENT.equals(state) && !EXPIRED.equals(state) && !CANCELLED.equals(state)) return;
         String ps = r.optString("paymentStatus");
         String vs = r.optString("visitStatus");
+        if (r.has("cashReceived") && r.optInt("cashReceived") != data.optInt("cashReceived")) {
+            J.put(data, "cashReceived", r.optInt("cashReceived")); // số máy chủ đã ghi, để hiển thị đối chiếu
+            if (r.optInt("cashReceived") > 0 && AWAITING_PAYMENT.equals(state)) {
+                // Máy chủ đã tự chuyển đơn sang tiền mặt khi nhận tờ đầu tiên.
+                J.put(data, "method", "cash");
+                JSONObject p = payment();
+                J.put(p, "method", "cash"); J.put(p, "qrString", null);
+                J.put(data, "payment", p);
+            }
+            persist(state, "cashReceived " + r.optInt("cashReceived"));
+        }
         if ("paid".equals(ps) && AWAITING_PAYMENT.equals(state)) {
             J.put(data, "paidAmount", r.optInt("paidAmount"));
             J.put(data, "paidMethod", J.str(r, "paidMethod"));
             J.put(data, "paidAt", J.str(r, "paidAt"));
+            J.put(data, "confirmedBy", J.str(r, "confirmedBy"));
             setState(PAID, "máy chủ xác nhận đã trả " + r.optInt("paidAmount") + "đ");
             store.audit("money", sid + " đã trả " + r.optInt("paidAmount") + "đ qua " + J.str(r, "paidMethod") + " visit " + visitId());
             tick();
@@ -568,7 +1130,7 @@ public final class Agent {
             ApiException err = null;
             try { backend.cancelVisit(vid, reason, idem); } catch (ApiException e) { err = e; }
             final ApiException fe = err;
-            loop.execute(() -> {
+            post(() -> {
                 inflightCancel = false;
                 if (!key.equals(sid) || !AWAITING_PAYMENT.equals(state)) return;
                 if (fe != null && fe.status == 409) {
@@ -580,6 +1142,8 @@ public final class Agent {
                 if (fe != null && fe.isNetwork()) addPendingCancel(vid, reason, idem);
                 else if (fe == null) backendOk();
                 J.put(data, "cancelReason", reason);
+                if (data.optInt("cashInserted") > 0)
+                    store.audit("money", sid + " hủy khi máy đã nhận " + data.optInt("cashInserted") + "đ tiền giấy, máy chủ sẽ ghi credit");
                 setState("payment_timeout".equals(reason) ? EXPIRED : CANCELLED, reason);
             });
         });
@@ -597,7 +1161,7 @@ public final class Agent {
 
     private long lastCancelRetry = 0;
     private void retryPendingCancels() {
-        long now = System.currentTimeMillis();
+        long now = mono();
         if (now - lastCancelRetry < 15000) return;
         lastCancelRetry = now;
         JSONArray a = pendingCancels();
@@ -609,31 +1173,50 @@ public final class Agent {
                 try { backend.cancelVisit(c.optString("visitId"), c.optString("reason"), c.optString("key")); }
                 catch (ApiException e) { if (e.isNetwork()) left.put(c); }
             }
-            loop.execute(() -> store.putString("pending_cancels", left.toString()));
+            post(() -> store.putString("pending_cancels", left.toString()));
         });
     }
 
-    // ----- Ra lệnh cho máy -----
+    // ----- Rửa tự động: ra lệnh cho máy -----
+    /** Kế hoạch công đoạn gửi cho máy: từng cặp {mã chức năng, số giây} của các công đoạn máy rửa (AUTO-01). */
+    private int[][] machinePlan() {
+        JSONArray st = stages();
+        if (st == null) return null;
+        int[] sp = autoSplit(st);
+        int[][] plan = new int[sp[1] - sp[0]][];
+        for (int i = sp[0]; i < sp[1]; i++) {
+            JSONObject s = st.optJSONObject(i);
+            plan[i - sp[0]] = new int[]{Functions.code(J.str(s, "deviceFunction")), (int) Math.max(1, Math.round(s.optDouble("targetSeconds")))};
+        }
+        return plan;
+    }
+
     private void startMachine() {
         inflightStart = true;
         final int seq = store.nextSeq();
         J.put(data, "seq", seq);
         J.put(data, "counterAtStart", machine.washCounter);
         persist(PAID, "gửi lệnh chạy seq " + seq);   // ghi trước khi gửi
-        store.audit("plc", "START program=" + data.optInt("programId") + " options=" + data.optInt("optionsMask") + " seq=" + seq);
+        final int[][] plan = machinePlan();
+        store.audit("plc", "START program=" + data.optInt("programId") + " options=" + data.optInt("optionsMask") + " seq=" + seq
+            + (plan != null ? " kế hoạch " + plan.length + " công đoạn" : ""));
         final String key = sid;
         final int prog = data.optInt("programId", 1), mask = data.optInt("optionsMask"), dur = data.optInt("durationS", 300);
         plc.execute(() -> {
             Exception err = null;
-            try { driver.startProgram(prog, mask, seq, dur); } catch (Exception e) { err = e; }
+            try { driver.startProgram(prog, mask, seq, dur, plan); } catch (Exception e) { err = e; }
             final Exception fe = err;
-            loop.execute(() -> {
+            post(() -> {
                 inflightStart = false;
                 if (!key.equals(sid) || !PAID.equals(state)) return;
                 MachineStatus m = driver.status();
                 if (fe == null || (m.online && m.ackSeq == seq)) {
                     machine = m;
                     setState(POSITIONING, "PLC đã nhận lệnh");
+                    JSONArray st = stages();
+                    // Công đoạn đầu (đưa xe vào vị trí) bắt đầu khi máy nhận lệnh.
+                    if (st != null && st.length() > 0 && autoSplit(st)[0] > 0)
+                        applyEngineAt(StageEngine.startStage(st, st.optJSONObject(0).optInt("sequenceNo"), srv(), StageEngine.SRC_DEVICE));
                 } else {
                     J.put(data, "failMessage", fe.getMessage());
                     fault("start_failed", fe.getMessage());
@@ -648,10 +1231,13 @@ public final class Agent {
         machine = st;
         machineSeen = true;
         if (prev.online && !st.online) {
-            machineOfflineSince = System.currentTimeMillis();
+            machineOfflineSince = mono();
             emit("plc.offline", visitIdOrNull(), "error", null, st.offlineReason, null);
         } else if (!prev.online && st.online && machineSeenOnline) {
             emit("plc.online", visitIdOrNull(), "info", null, null, null);
+            // Vừa nối lại: không biết trong lúc mất kết nối bộ điều khiển đã làm gì, gửi lại lệnh chức năng.
+            appliedFnUntil = 0;
+            if (appliedFn == null) fnKnown = !selfCapable;
         }
         if (st.online) machineSeenOnline = true;
         if (st.online && st.state != prev.state) {
@@ -662,9 +1248,8 @@ public final class Agent {
             else if ((prev.state == MachineStatus.FAULT || prev.state == MachineStatus.ESTOP) && st.state == MachineStatus.READY)
                 emit("machine.recovered", null, "info", null, null, null);
         }
-        if (sid != null && !recovering && (POSITIONING.equals(state) || WASHING.equals(state))) syncWithMachine();
+        if (sid != null && !recovering && !isSelf() && (POSITIONING.equals(state) || WASHING.equals(state))) syncWithMachine();
     }
-    private boolean machineSeenOnline = false;
 
     // =====================================================================
     // Bán hàng có đang mở?
@@ -683,12 +1268,13 @@ public final class Agent {
             case MachineStatus.MAINTENANCE: return "maintenance";
             default: return "machine_busy";
         }
-        if (System.currentTimeMillis() - lastBackendOk > set.backendOfflineS * 1000L) return "backend_offline";
+        if (mono() - lastBackendOk > set.backendOfflineS * 1000L) return "backend_offline";
+        if (catalog.length() == 0) return "no_packages";
         if (methods().isEmpty()) return "no_payment_method";
         return null;
     }
 
-    private void backendOk() { lastBackendOk = System.currentTimeMillis(); }
+    private void backendOk() { lastBackendOk = mono(); }
 
     // =====================================================================
     // Đồng bộ với máy chủ
@@ -697,22 +1283,26 @@ public final class Agent {
         if (inflightHeartbeat) return;
         inflightHeartbeat = true;
         String status;
-        if (machine.online && (machine.state == MachineStatus.FAULT || machine.state == MachineStatus.ESTOP)) status = "error";
+        if (machineFaulted()) status = "error";
         else if (machine.online && machine.state == MachineStatus.MAINTENANCE) status = "maintenance";
         else if (sid != null || (machine.online && machine.state != MachineStatus.READY)) status = "busy";
         else status = "online";
-        final JSONObject body = J.o("status", status, "machineState", machine.heartbeatState(), "currentVisitId", visitIdOrNull(),
-            "softwareVersion", set.softwareVersion, "uptimeSeconds", (System.currentTimeMillis() - bootTime) / 1000,
-            "outboxPending", store.outboxCount(), "sentAt", Instant.now().toString(),
-            "metrics", J.o("driver", driver.name(), "plcError", machine.errorCode, "salesBlock", salesBlockReason()));
+        final JSONObject body = J.o("status", status, "machineState", selfWashing() ? "washing" : machine.heartbeatState(),
+            "currentVisitId", visitIdOrNull(),
+            "softwareVersion", set.softwareVersion, "uptimeSeconds", (mono() - bootMono) / 1000,
+            "outboxPending", store.outboxCount(), "sentAt", iso(srv()),
+            "metrics", J.o("driver", driver.name(), "plcError", machine.errorCode, "salesBlock", salesBlockReason(),
+                "function", appliedFn, "clockOffsetMs", clockOffsetMs));
+        final long sent = mono();
         net.execute(() -> {
             JSONObject r = null;
             try { r = backend.heartbeat(body); } catch (ApiException e) { log.warn("Heartbeat: " + e.getMessage()); }
             final JSONObject fr = r;
-            loop.execute(() -> {
+            post(() -> {
                 inflightHeartbeat = false;
                 if (fr == null) return;
                 backendOk();
+                syncClock(J.str(fr, "serverTime"), sent);
                 if (fr.has("saleEnabled")) saleEnabledServer = fr.optBoolean("saleEnabled", true);
                 String v = J.str(fr, "configVersion");
                 if (v != null && !v.equals(configVersion)) fetchConfig(false);
@@ -725,16 +1315,18 @@ public final class Agent {
         if (inflightConfig) return;
         inflightConfig = true;
         final String ver = force ? null : configVersion;
+        final long sent = mono();
         net.execute(() -> {
             JSONObject c = null; boolean ok = false;
             try { c = backend.getConfig(ver); ok = true; } catch (ApiException e) { log.warn("Tải cấu hình: " + e.getMessage()); }
             final JSONObject fc = c; final boolean fok = ok;
-            loop.execute(() -> {
+            post(() -> {
                 inflightConfig = false;
                 if (!fok) return;
                 backendOk();
                 if (fc == null) return; // 304 không đổi
-                if (sid != null) pendingConfig = fc; // không đổi giá giữa phiên
+                syncClock(J.str(fc, "serverTime"), sent);
+                if (sid != null) pendingConfig = fc; // không đổi giá hay quy trình giữa phiên (CFG-02)
                 else applyConfig(fc, true);
             });
         });
@@ -745,10 +1337,11 @@ public final class Agent {
         configVersion = J.str(c, "configVersion");
         saleEnabledServer = c.optBoolean("saleEnabled", true);
         saleDisabledReason = J.str(c, "saleDisabledReason");
+        rebuildCatalog();
         store.putString("config", c.toString());
         if (announce) {
             emit("kiosk.config_applied", null, "info", null, null, J.o("configVersion", configVersion));
-            log.info("Áp dụng cấu hình " + configVersion);
+            log.info("Áp dụng cấu hình " + configVersion + ": " + catalog.length() + " gói, hình thức " + models);
         }
     }
 
@@ -765,7 +1358,7 @@ public final class Agent {
                 if (!e.isNetwork()) log.warn("Gửi sự kiện bị từ chối: " + e.getMessage());
             }
             final JSONArray fr = res;
-            loop.execute(() -> {
+            post(() -> {
                 inflightFlush = false;
                 if (fr == null) return;
                 backendOk();
@@ -781,19 +1374,19 @@ public final class Agent {
 
     // ----- ANPR: hỏi biển số camera vừa đọc, chỉ khi kiosk đang rảnh và mở bán -----
     private void fetchAnpr() {
-        long now = System.currentTimeMillis();
+        long now = mono();
         if (inflightAnpr || sid != null || config == null || now < anprRetryAt) return;
         inflightAnpr = true;
         net.execute(() -> {
             JSONObject d = null; ApiException err = null;
             try { d = backend.getLatestPlate(set.anprMaxAgeS); } catch (ApiException e) { err = e; }
             final JSONObject fd = d; final ApiException fe = err;
-            loop.execute(() -> {
+            post(() -> {
                 inflightAnpr = false;
                 if (fe != null) {
                     detection = null;
                     // Máy chủ chưa hỗ trợ ANPR: thử lại sau 10 phút, khách vẫn nhập tay được
-                    if (!fe.isNetwork() && (fe.status == 404 || fe.status == 501)) anprRetryAt = System.currentTimeMillis() + 600_000;
+                    if (!fe.isNetwork() && (fe.status == 404 || fe.status == 501)) anprRetryAt = mono() + 600_000;
                     return;
                 }
                 backendOk();
@@ -808,7 +1401,7 @@ public final class Agent {
     private JSONObject currentDetection() {
         if (detection == null) return null;
         long at = parseTime(J.str(detection, "capturedAt"));
-        if (at > 0 && System.currentTimeMillis() - at > set.anprMaxAgeS * 1000L) { detection = null; return null; }
+        if (at > 0 && srv() - at > set.anprMaxAgeS * 1000L) { detection = null; return null; }
         return detection;
     }
 
@@ -819,7 +1412,7 @@ public final class Agent {
             JSONArray cmds = null;
             try { cmds = backend.listCommands(); } catch (ApiException e) { log.warn("Lấy lệnh: " + e.getMessage()); }
             final JSONArray fc = cmds;
-            loop.execute(() -> {
+            post(() -> {
                 inflightCommands = false;
                 if (fc == null) return;
                 backendOk();
@@ -837,7 +1430,7 @@ public final class Agent {
         final String type = cmd.optString("type");
         store.audit("command", id + " " + type);
         long exp = parseTime(J.str(cmd, "expiresAt"));
-        if (exp > 0 && System.currentTimeMillis() > exp) { ack(id, "rejected", "Lệnh đã hết hạn"); return; }
+        if (exp > 0 && srv() > exp) { ack(id, "rejected", "Lệnh đã hết hạn"); return; }
         JSONObject payload = cmd.optJSONObject("payload");
         switch (type) {
             case "pause_sales":
@@ -862,7 +1455,7 @@ public final class Agent {
                 int prog = payload == null ? 1 : payload.optInt("programId", 1);
                 ack(id, "acknowledged", null);
                 plc.execute(() -> {
-                    try { driver.startProgram(prog, 0, store.nextSeq(), 0); ack(id, "verified", "Đã chạy thử chương trình " + prog); }
+                    try { driver.startProgram(prog, 0, store.nextSeq(), 0, null); ack(id, "verified", "Đã chạy thử chương trình " + prog); }
                     catch (Exception e) { ack(id, "failed", e.getMessage()); }
                 });
                 break;
@@ -881,8 +1474,13 @@ public final class Agent {
 
     // ----- Sự kiện vào outbox -----
     private void emit(String type, String visitId, String severity, String errorCode, String message, JSONObject d) {
+        emitAt(type, visitId, severity, errorCode, message, d, srv());
+    }
+
+    /** at = thời điểm việc đó xảy ra (giờ máy chủ). Máy chủ ghi theo đúng mốc này, nên gửi bù sau khi mất mạng vẫn đúng. */
+    private void emitAt(String type, String visitId, String severity, String errorCode, String message, JSONObject d, long at) {
         String id = UUID.randomUUID().toString();
-        JSONObject e = J.o("eventId", id, "type", type, "occurredAt", Instant.now().toString(), "severity", severity);
+        JSONObject e = J.o("eventId", id, "type", type, "occurredAt", iso(at), "severity", severity);
         if (visitId != null) J.put(e, "visitId", visitId);
         if (errorCode != null) J.put(e, "errorCode", errorCode);
         if (message != null) J.put(e, "message", message);
@@ -897,23 +1495,21 @@ public final class Agent {
     private String visitIdOrNull() { return sid == null ? null : visitId(); }
     private JSONObject payment() { JSONObject p = data == null ? null : data.optJSONObject("payment"); return p == null ? new JSONObject() : p; }
 
-    private JSONObject findPackage(String id) {
-        JSONArray a = config == null ? null : config.optJSONArray("packages");
-        if (a == null) return null;
-        for (int i = 0; i < a.length(); i++) if (id.equals(String.valueOf(a.optJSONObject(i).opt("id")))) return a.optJSONObject(i);
-        return null;
-    }
-
+    /** Các cách trả tiền đang bật. Tiền mặt chỉ có khi có ít nhất một cách nhận (CASH-01). */
     private List<String> methods() {
         List<String> l = new ArrayList<>();
         JSONObject p = config == null ? null : config.optJSONObject("payment");
         JSONArray m = p == null ? null : p.optJSONArray("methods");
         if (m == null) { if (config != null) l.add("vietqr"); return l; }
-        for (int i = 0; i < m.length(); i++) l.add(m.optString(i));
+        for (int i = 0; i < m.length(); i++) {
+            String name = m.optString(i);
+            if ("cash".equals(name) && !(cashStaff() || cashAcceptor())) continue;
+            l.add(name);
+        }
         return l;
     }
 
-    private void showNotice(String text) { notice = text; noticeUntil = System.currentTimeMillis() + 6000; }
+    private void showNotice(String text) { notice = text; noticeUntil = mono() + 6000; }
 
     static long parseTime(String iso) {
         if (iso == null) return 0;
@@ -924,12 +1520,13 @@ public final class Agent {
     // Ảnh chụp trạng thái cho giao diện
     // =====================================================================
     private JSONObject buildSnapshot() {
-        long now = System.currentTimeMillis();
+        long now = mono(), t = srv();
         String block = salesBlockReason();
         JSONObject loc = config == null ? null : config.optJSONObject("location");
         JSONObject bay = config == null ? null : config.optJSONObject("bay");
+        List<String> methods = methods();
         JSONObject snap = J.o(
-            "now", now,
+            "now", t,
             "demo", backend.isDemo(),
             "version", set.softwareVersion,
             "salesOpen", block == null,
@@ -938,8 +1535,10 @@ public final class Agent {
             "stationName", loc == null ? "" : loc.optString("name"),
             "hotline", loc == null ? "" : loc.optString("hotline"),
             "bayName", bay == null ? "" : bay.optString("name"),
-            "packages", config == null ? new JSONArray() : config.optJSONArray("packages"),
-            "methods", new JSONArray(methods()),
+            "packages", catalog,
+            "models", models,
+            "methods", new JSONArray(methods),
+            "cash", J.o("staff", methods.contains("cash") && cashStaff(), "acceptor", methods.contains("cash") && cashAcceptor()),
             "machine", machine.toJson(),
             "backendOnline", now - lastBackendOk < set.backendOfflineS * 1000L,
             "outbox", store.outboxCount(),
@@ -953,7 +1552,9 @@ public final class Agent {
                 "customerName", cust == null ? null : J.str(cust, "displayName")));
         }
         if (sid != null) {
+            boolean self = isSelf();
             JSONObject s = J.o("id", sid, "state", recovering ? "RECOVERING" : state,
+                "washModel", data.optString("washModel", AUTOMATIC_WASH),
                 "packageName", data.optString("packageName"), "amount", data.optInt("amount"),
                 "method", data.optString("method"), "visitCode", J.str(data, "visitCode"),
                 "steps", data.optJSONArray("steps"), "failReason", J.str(data, "failReason"),
@@ -964,20 +1565,75 @@ public final class Agent {
             if (p.length() > 0) {
                 long exp = parseTime(J.str(p, "expiresAt"));
                 J.put(s, "payment", p);
-                J.put(s, "expiresInS", exp > 0 ? Math.max(0, (exp - now) / 1000) : -1);
+                J.put(s, "expiresInS", exp > 0 ? Math.max(0, (exp - t) / 1000) : -1);
             }
+            if (data.optInt("cashInserted") > 0 || "cash".equals(data.optString("method")))
+                J.put(s, "cash", J.o("inserted", data.optInt("cashInserted"), "received", data.optInt("cashReceived"),
+                    "staff", cashStaff(), "acceptor", cashAcceptor(), "open", Boolean.TRUE.equals(cashGateOpen)));
+            JSONArray st = stages();
+            int[] sp = st == null ? null : (self ? new int[]{0, st.length()} : autoSplit(st));
+            int currentPos = -1;
             if (POSITIONING.equals(state)) {
                 J.put(s, "position", machine.position);
                 J.put(s, "positioningLeftS", Math.max(0, set.positioningTimeoutS - (now - stateSince) / 1000));
             }
-            if (WASHING.equals(state)) {
-                J.put(s, "step", machine.step);
-                J.put(s, "stepName", machine.step > 0 && machine.step < STEP_NAMES.length ? STEP_NAMES[machine.step] : "");
-                J.put(s, "remainingS", machine.remainingS);
+            if (SELF_READY.equals(state)) J.put(s, "selfStartLeftS", Math.max(0, set.selfStartTimeoutS - (now - stateSince) / 1000));
+            if (WASHING.equals(state) && self && st != null) {
+                JSONObject cur = StageEngine.current(st);
+                if (cur != null) {
+                    J.put(s, "stage", StageEngine.view(cur, t));
+                    for (int i = 0; i < st.length(); i++) if (st.optJSONObject(i) == cur) currentPos = i;
+                }
+                J.put(s, "remainingS", StageEngine.remainingTotalS(st, t));
+            }
+            if (WASHING.equals(state) && !self) {
+                int index = machine.step;       // số thứ tự công đoạn máy báo (1..N), 0 nếu máy không báo
+                int remaining = machine.remainingS;
+                if (st != null) {
+                    int count = sp[1] - sp[0];
+                    if (index <= 0 && count > 0) {
+                        // Máy không báo công đoạn: ước lượng theo thời gian đã rửa, chỉ để hiển thị.
+                        double el = (t - data.optLong("washStartedMs", t)) / 1000.0, acc = 0, total = 0;
+                        index = count;
+                        for (int i = sp[0]; i < sp[1]; i++) total += st.optJSONObject(i).optDouble("targetSeconds");
+                        for (int i = sp[0]; i < sp[1]; i++) {
+                            acc += st.optJSONObject(i).optDouble("targetSeconds");
+                            if (el < acc) { index = i - sp[0] + 1; break; }
+                        }
+                        if (remaining <= 0) remaining = (int) Math.max(0, Math.ceil(total - el));
+                    }
+                    if (index > 0 && index <= count) currentPos = sp[0] + index - 1;
+                }
+                J.put(s, "step", index);
+                J.put(s, "stepName", currentPos >= 0 ? st.optJSONObject(currentPos).optString("stageName") : legacyStepName(index));
+                J.put(s, "remainingS", remaining);
+            }
+            if (st != null) {
+                // Danh sách công đoạn để vẽ thanh tiến trình: done, current, pending.
+                JSONArray list = new JSONArray();
+                boolean finished = COMPLETED.equals(state);
+                for (int i = sp[0]; i < sp[1]; i++) {
+                    JSONObject x = st.optJSONObject(i);
+                    String mark;
+                    if (finished || StageEngine.isDone(x) && (self || currentPos < 0)) mark = "done";
+                    else if (i == currentPos) mark = "current";
+                    else if (currentPos >= 0 && i < currentPos) mark = "done";
+                    else mark = "pending";
+                    list.put(J.o("seq", x.optInt("sequenceNo"), "name", x.optString("stageName"),
+                        "seconds", (int) Math.round(x.optDouble("targetSeconds")), "mark", mark));
+                }
+                J.put(s, "stages", list);
             }
             if (isTerminal(state)) J.put(s, "resultLeftS", Math.max(0, resultScreenS(state) - (now - stateSince) / 1000));
+            if (COMPLETED.equals(state) && data.has("selfOutcome")) J.put(s, "endedBy", "staff".equals(data.optString("selfOutcome")) ? "staff" : null);
             J.put(snap, "session", s);
         }
         return snap;
+    }
+
+    /** Máy chủ đời cũ không gửi quy trình: tên bước lấy từ danh sách steps của gói theo số thứ tự máy báo. */
+    private String legacyStepName(int index) {
+        JSONArray steps = data == null ? null : data.optJSONArray("steps");
+        return steps != null && index >= 1 && index <= steps.length() ? steps.optString(index - 1) : "";
     }
 }

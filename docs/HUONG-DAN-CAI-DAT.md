@@ -25,8 +25,11 @@ Làm lần lượt từ Bước 1 đến Bước 6. Bước 1 đến 3 làm đư
 1. Màn hình hiện "Chào mừng". Bấm **Cài đặt kiosk**.
 2. Giữ nguyên: Địa chỉ máy chủ = `demo`, Cách nối = **Máy giả lập**.
 3. Đặt **mã PIN nhân viên** (4 đến 8 chữ số, ghi lại để nhớ). Bấm **Lưu và khởi động**.
-4. Thử như một khách: Chạm để bắt đầu, chọn gói, Tiếp tục, Thanh toán. Ở màn hình mã QR bấm nút đỏ **THỬ: giả lập tiền về**.
-   Bạn sẽ thấy hướng dẫn tiến xe, đồng hồ rửa, rồi "Rửa xong".
+4. Thử như một khách: Chạm để bắt đầu, chọn **Rửa tự động**, chọn gói, Tiếp tục, Thanh toán. Ở màn hình mã QR bấm nút đỏ
+   **THỬ: giả lập tiền về**. Bạn sẽ thấy hướng dẫn tiến xe, đồng hồ rửa với tên từng công đoạn, rồi "Rửa xong".
+5. Thử **Tự rửa**: chọn Tự rửa, chọn gói, Thanh toán, chọn ô **Tiền mặt**, bấm các tờ tiền đỏ dưới chữ "CHẾ ĐỘ THỬ" cho đủ số tiền.
+   Màn hình hiện **BẮT ĐẦU RỬA**. Bấm vào để chạy lần lượt: xịt nước, xịt xà phòng, tự chà, xịt nước lần cuối, xác nhận xong.
+   Mỗi công đoạn có đồng hồ đếm ngược. Thử cả nút **Tạm dừng** và **Xong bước này**.
 
 Dải màu cam "CHẾ ĐỘ THỬ" luôn hiện ở trên cùng khi đang chạy thử. Khi nối máy chủ thật, nút giả lập tiền về biến mất hoàn toàn.
 Mã QR ở chế độ thử chỉ là chữ mẫu: quét bằng app ngân hàng sẽ không ra lệnh trả tiền, nên không ai mất tiền vì quét nhầm.
@@ -35,12 +38,16 @@ Muốn xem trước các màn hình mà chưa có thiết bị: dùng bản th�
 
 ## Bước 4. Nối với WashConnect thật
 
-1. Trong trang quản trị WashConnect: tạo một **thiết bị** cho kiosk, gắn nó với **làn rửa tự động** của trạm, rồi bấm **cấp khóa thiết bị**.
-   Khóa có dạng `wcd_...` và **chỉ hiện một lần**, hãy chép lại ngay. (Chi tiết ở `docs/kiosk-device-api.md` trong repo Washconnect.)
+1. Trong trang quản trị WashConnect: tạo một **thiết bị** cho kiosk, gắn nó với **khu rửa** mà kiosk phục vụ (làn rửa tự động
+   hoặc khoang tự rửa), rồi bấm **cấp khóa thiết bị**. Khóa có dạng `wcd_...` và **chỉ hiện một lần**, hãy chép lại ngay.
+   (Chi tiết ở `docs/kiosk-device-api.md` trong repo Washconnect.) Mỗi kiosk phục vụ một khu rửa.
 2. Trạm cần khai báo tài khoản ngân hàng nhận tiền và nối cổng báo tiền về (SePay hoặc Casso); muốn nhận MoMo, ZaloPay, VNPay thì khai báo thêm thông tin merchant của từng ví.
-3. Trên kiosk: **giữ ngón tay ở góc trên bên trái màn hình 3 giây**, nhập PIN, chọn **Cài đặt kết nối**.
-4. Điền **Địa chỉ máy chủ** (bắt đầu bằng `https://`) và **Khóa thiết bị**. Bấm **Lưu và khởi động**.
-5. Kiểm tra: mở lại menu nhân viên, dòng "Máy chủ" phải hiện **kết nối**. Gói và giá trên màn hình là của trạm bạn.
+   Muốn nhận **tiền mặt**: bật tiền mặt cho trạm, chọn nhân viên thu hay máy nhận tiền giấy (hoặc cả hai).
+3. **Quy trình rửa** (các công đoạn, số giây từng công đoạn, chức năng thiết bị của từng công đoạn) và **gói** cấu hình trên WashConnect.
+   Kiosk tự tải về, không cần sửa gì trên kiosk. Đổi cấu hình thì lượt sau áp dụng, lượt đang rửa vẫn chạy theo cấu hình cũ.
+4. Trên kiosk: **giữ ngón tay ở góc trên bên trái màn hình 3 giây**, nhập PIN, chọn **Cài đặt kết nối**.
+5. Điền **Địa chỉ máy chủ** (bắt đầu bằng `https://`) và **Khóa thiết bị**. Bấm **Lưu và khởi động**.
+6. Kiểm tra: mở lại menu nhân viên, dòng "Máy chủ" phải hiện **kết nối**. Gói, giá và các công đoạn trên màn hình là của trạm bạn.
 
 ## Bước 5. Nối với máy rửa
 
@@ -56,6 +63,26 @@ Sau khi kỹ thuật viên cho bạn địa chỉ IP:
    - Máy chỉ có nút bấm: chọn **Module relay/I-O**, điền IP của module và số relay của từng chương trình.
 3. Lưu. Trong menu nhân viên, dòng "Máy rửa" phải hiện **ready**.
 4. Bấm **Chạy thử chương trình 1** khi không có xe để xem máy có chạy đúng không.
+
+### Khoang tự rửa và máy nhận tiền giấy (bỏ qua nếu trạm không có)
+
+Điền ở mục **3. Tự rửa và tiền mặt** trong Cài đặt kết nối:
+
+| Ô cài đặt | Điền gì |
+| --- | --- |
+| Module I-O, tự rửa: chức năng:relay | Chỉ khi nối qua module relay: relay nào bật chức năng nào, ví dụ `WATER:4,FOAM:5`. Nối qua PLC thì để trống |
+| Máy nhận tiền giấy | **Có** nếu trạm lắp máy nhận tiền giấy nối vào PLC hoặc module I-O |
+| Mỗi xung của máy nhận tiền = bao nhiêu đồng | Theo cài đặt của máy nhận tiền, thường là `10000` |
+| Module I-O: relay cho phép nhận tiền | Số relay nối chân cho phép nhận tiền của máy nhận tiền, `-1` nếu không có |
+| Module I-O: thanh ghi đếm xung tiền | Số thanh ghi đếm xung của module, `-1` nếu không có |
+| Module I-O: loại thanh ghi đếm | Theo tài liệu của module: Input register (3xxxx) hoặc Holding register (4xxxx) |
+
+Kiosk chỉ bán gói tự rửa khi mọi chức năng mà quy trình cần (nước, xà phòng...) đều đã nối. Thiếu chức năng nào thì gói đó tự ẩn.
+
+**Thử khoang tự rửa khi không có xe:** để Địa chỉ máy chủ = `demo` nhưng chọn cách nối là PLC hoặc module thật. Bán một lượt
+Tự rửa, ở màn hình trả tiền bấm nút đỏ **THỬ** và nhập PIN, rồi bấm BẮT ĐẦU RỬA. Xem nước và xà phòng có bật, tắt đúng lúc
+như trên màn hình không. Kỹ thuật viên phải kiểm tra thêm: rút dây mạng của kiosk khi nước đang chảy thì nước phải tự tắt
+trong khoảng 10 giây.
 
 ## Bước 5b. Camera nhận diện biển số (không bắt buộc)
 
@@ -95,6 +122,9 @@ Từ đó bật máy lên là vào thẳng kiosk.
 | Máy báo lỗi, đã xử lý xong | Menu nhân viên, **Xóa lỗi máy (reset)** |
 | Vừa đổi giá trên WashConnect | Tự cập nhật trong 5 phút, hoặc bấm **Tải lại giá/gói** |
 | Xem các lượt gần đây | Menu nhân viên, bảng "Lượt gần đây" |
+| Khách trả tiền mặt cho nhân viên | Khách đọc mã lượt trên màn hình (dạng `WC1234`). Nhân viên nhận tiền rồi xác nhận đã thu cho mã lượt đó trên WashConnect. Màn hình kiosk tự chuyển sang bước rửa |
+| Lượt tự rửa bị kẹt (khách bỏ đi giữa chừng) | Menu nhân viên, **Kết thúc lượt tự rửa đang chạy**. Kiosk tắt hết thiết bị và đóng lượt |
+| Khách tự rửa cần thêm giờ | Trên WashConnect, gia hạn công đoạn đang chạy. Đồng hồ trên kiosk dài thêm trong vài giây |
 | Cập nhật phần mềm | Tải file APK mới ở trang Releases, cài đè lên (giữ nguyên cài đặt) |
 
 ## Màn hình báo "Tạm ngưng" nghĩa là gì
@@ -106,11 +136,15 @@ Từ đó bật máy lên là vào thẳng kiosk.
 | Máy đang dừng khẩn cấp | Có người bấm nút đỏ | Kiểm tra an toàn, nhả nút đỏ, rồi Xóa lỗi máy |
 | Tạm ngưng nhận thanh toán | Mất Internet, không xác nhận được tiền | Kiểm tra Wi-Fi/4G. Kiosk tự bán lại khi có mạng |
 | Tạm ngưng phục vụ | Nhân viên hoặc quản trị đã tạm ngưng | Mở bán lại ở menu nhân viên hoặc trên WashConnect |
+| Trạm chưa có gói rửa nào dùng được với thiết bị này | Gói trên WashConnect cần chức năng chưa nối vào kiosk (ví dụ tự rửa mà chưa khai báo relay nước) | Kiểm tra mục 3 trong Cài đặt kết nối, hoặc quy trình của gói trên WashConnect |
 
 ## Khi khách đã trả tiền mà không rửa được
 
 Kiosk tự báo về WashConnect; máy chủ ghi một khoản **credit** kèm số điện thoại hoặc biển số khách đã nhập.
 Màn hình hiện mã lượt (dạng `WC1234`) và hotline. Quản trị viên xem và hoàn tiền trong WashConnect.
+
+Tiền mặt cũng vậy: máy nhận tiền giấy **không thối tiền**. Khách đút thừa, hoặc đã đút một phần rồi hủy, thì số tiền máy đã nhận
+được ghi có cho khách theo mã lượt. Màn hình nói rõ số tiền và mã lượt để khách đọc cho nhân viên.
 
 ## An toàn
 

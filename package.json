@@ -7,7 +7,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node web-preview/server.js",
-    "test": "node --test web-preview/test/sim.test.js web-preview/test/server.test.js",
+    "test": "node --test web-preview/test/sim.test.js web-preview/test/server.test.js tools/test/plc-sim.test.js",
     "export-web": "node web-preview/server.js --export web-preview/dist",
     "plc-sim": "node tools/plc-simulator.js"
   }

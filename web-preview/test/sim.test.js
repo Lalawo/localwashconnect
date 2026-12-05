@@ -26,7 +26,32 @@ function rig() {
     assert.equal(s.session.state, 'WASHING');
     return s;
   };
-  return { sim, clock, snap, wait, toPayment, toWashing };
+  /** Chọn một gói bất kỳ rồi chờ tới màn hình trả tiền. */
+  const choose = (packageId, method) => {
+    assert.equal(sim.bridge.select(packageId, '[]', method || 'vietqr', '', ''), '');
+    const s = wait(1000);
+    assert.equal(s.session.state, 'AWAITING_PAYMENT');
+    return s;
+  };
+  /** Tự rửa: trả tiền xong, chờ tới màn hình "BẮT ĐẦU RỬA". */
+  const toSelfReady = (packageId) => {
+    choose(packageId || 'SELF_BASIC');
+    assert.equal(sim.test.pay(), '');
+    const s = wait(1500);
+    assert.equal(s.session.state, 'SELF_READY');
+    return s;
+  };
+  /** Tự rửa: khách đã bấm Bắt đầu, công đoạn 1 đang chạy. */
+  const toSelfWashing = (packageId) => {
+    toSelfReady(packageId);
+    sim.bridge.selfStart();
+    const s = snap();
+    assert.equal(s.session.state, 'WASHING');
+    assert.equal(s.session.stage.seq, 1);
+    return s;
+  };
+  const stage = () => snap().session.stage;
+  return { sim, clock, snap, wait, toPayment, toWashing, choose, toSelfReady, toSelfWashing, stage };
 }
 
 test('WEB-02: trạng thái ghi rõ là bản thử, mã QR không phải mã chuyển khoản thật', () => {
@@ -56,8 +81,8 @@ test('WEB-03: không tự coi là đã trả tiền; trả tiền rồi rửa xo
   assert.equal(r.wait(1500).session.state, 'POSITIONING');
   assert.equal(r.wait(8500).session.state, 'WASHING');
   const w = r.snap().session;
-  assert.equal(w.stepName, 'Xịt nước áp lực');
-  assert.ok(w.remainingS > 200, 'gói Tiêu chuẩn + rửa gầm dài hơn 200 giây máy');
+  assert.equal(w.stepName, 'Xịt nước');
+  assert.ok(w.remainingS > 150, 'gói Tiêu chuẩn + rửa gầm dài hơn 150 giây máy');
   assert.equal(r.sim.test.skipWash(), '');
   const done = r.wait(2000);
   assert.equal(done.session.state, 'COMPLETED');
@@ -153,4 +178,249 @@ test('WEB-03: tạm ngưng bán và khóa PIN sau 5 lần sai', () => {
   assert.equal(r.sim.bridge.checkPin(STAFF_PIN), false, 'đang bị khóa 1 phút');
   r.wait(61000);
   assert.equal(r.sim.bridge.checkPin(STAFF_PIN), true);
+});
+
+// ===================== WEB-05: hai hình thức rửa và tiền mặt =====================
+
+test('WEB-05: có đủ hai hình thức rửa; mỗi gói mang hình thức, quy trình và số giây từng công đoạn', () => {
+  const r = rig();
+  const idle = r.snap();
+  assert.deepEqual(idle.models, ['SELF_WASH', 'AUTOMATIC_WASH']);
+  assert.ok(idle.methods.includes('cash'));
+  assert.deepEqual(idle.cash, { staff: true, acceptor: true });
+  const self = idle.packages.find((p) => p.id === 'SELF_BASIC');
+  assert.equal(self.washModel, 'SELF_WASH');
+  assert.equal(self.workflowCode, 'WF-SELF-001');
+  assert.deepEqual(self.stages.map((x) => x.name), ['Xịt nước', 'Xịt xà phòng', 'Tự lấy cọ chà rửa', 'Xịt nước lần cuối', 'Xác nhận hoàn thành']);
+  assert.deepEqual(self.stages.map((x) => x.seconds), [30, 20, 60, 30, 10]);
+  assert.equal(self.totalSeconds, 150);
+  const auto = idle.packages.find((p) => p.id === 'BASIC');
+  assert.equal(auto.washModel, 'AUTOMATIC_WASH');
+  // Hai công đoạn "của máy" ở hai đầu (đưa xe vào, máy báo xong) không tính là công đoạn rửa.
+  assert.deepEqual(auto.stages.map((x) => x.name), ['Xịt nước', 'Xịt xà phòng', 'Chổi quay', 'Xịt nước lần cuối']);
+
+  // Trạm chỉ bán một hình thức thì chỉ còn gói của hình thức đó.
+  assert.equal(r.sim.test.setModels('self'), '');
+  const onlySelf = r.snap();
+  assert.deepEqual(onlySelf.models, ['SELF_WASH']);
+  assert.ok(onlySelf.packages.length > 0 && onlySelf.packages.every((p) => p.washModel === 'SELF_WASH'));
+  assert.equal(r.sim.bridge.select('BASIC', '[]', 'vietqr', '', ''), 'Gói không tồn tại');
+  assert.equal(r.sim.test.setModels('auto'), '');
+  assert.ok(r.snap().packages.every((p) => p.washModel === 'AUTOMATIC_WASH'));
+  assert.equal(r.sim.bridge.select('SELF_BASIC', '[]', 'vietqr', '', ''), 'Gói không tồn tại');
+  assert.equal(r.sim.test.setModels('both'), '');
+  r.choose('SELF_BASIC');
+  assert.notEqual(r.sim.test.setModels('auto'), '', 'đang có lượt thì không đổi hình thức bán');
+  assert.equal(r.snap().session.washModel, 'SELF_WASH');
+});
+
+test('WEB-05: tự rửa chạy từng công đoạn có đếm ngược, bật tắt đúng thiết bị, khách xác nhận xong', () => {
+  const r = rig();
+  const ready = r.toSelfReady();
+  assert.equal(ready.session.amount, 30000);
+  assert.equal(ready.session.selfStartLeftS, 300);
+  assert.equal(ready.machine.function, null, 'chưa bấm Bắt đầu thì chưa bật thiết bị nào');
+  const waiting = r.wait(60000).session;
+  assert.equal(waiting.state, 'SELF_READY', 'chưa bấm Bắt đầu thì đồng hồ chưa chạy');
+  assert.equal(waiting.selfStartLeftS, 240);
+  assert.equal(waiting.stage, undefined);
+
+  r.sim.bridge.selfStart();
+  let st = r.stage();
+  assert.deepEqual([st.seq, st.name, st.function, st.remainingS, st.phase], [1, 'Xịt nước', 'WATER', 30, 'running']);
+  assert.equal(r.snap().machine.function, 'WATER');
+  assert.equal(r.wait(10000).session.stage.remainingS, 20);
+  st = r.wait(16000).session.stage;
+  assert.deepEqual([st.remainingS, st.phase], [4, 'warning'], 'còn 5 giây cuối thì báo sắp hết giờ');
+
+  // Hết giờ công đoạn 1: tự sang công đoạn 2, tắt nước rồi bật xà phòng.
+  st = r.wait(4000).session.stage;
+  assert.deepEqual([st.seq, st.name, st.function, st.remainingS], [2, 'Xịt xà phòng', 'FOAM', 20]);
+  let marks = r.snap().session.stages.map((x) => x.mark);
+  assert.deepEqual(marks, ['done', 'current', 'pending', 'pending', 'pending']);
+
+  // Công đoạn 3 là việc của khách (tự chà): không bật thiết bị nào, chờ khách bấm xong.
+  st = r.wait(20000).session.stage;
+  assert.deepEqual([st.seq, st.name, st.controlType, st.function, st.canComplete], [3, 'Tự lấy cọ chà rửa', 'MANUAL', null, true]);
+  assert.equal(r.snap().machine.function, null);
+  st = r.wait(70000).session.stage;
+  assert.deepEqual([st.seq, st.phase, st.overtimeS, st.autoInS], [3, 'overtime', 10, 290], 'quá giờ thì đếm thời gian quá và báo còn bao lâu sẽ tự chuyển');
+  assert.equal(r.sim.bridge.stageDone(), '');
+
+  st = r.stage();
+  assert.deepEqual([st.seq, st.name, st.function, st.remainingS], [4, 'Xịt nước lần cuối', 'WATER', 30]);
+  st = r.wait(30000).session.stage;
+  assert.deepEqual([st.seq, st.name, st.function], [5, 'Xác nhận hoàn thành', null]);
+  assert.equal(r.sim.bridge.stageDone(), '');
+
+  const done = r.snap();
+  assert.equal(done.session.state, 'COMPLETED');
+  assert.ok(done.session.stages.every((x) => x.mark === 'done'));
+  assert.deepEqual(r.sim.test.info().functionLog, ['WATER', 'OFF', 'FOAM', 'OFF', 'WATER', 'OFF']);
+  assert.equal(r.sim.bridge.stageDone(), 'STEP_NOT_RUNNING', 'lượt đã xong thì không còn công đoạn nào để bấm');
+  const after = r.wait(26000);
+  assert.equal(after.session, undefined);
+  assert.equal(after.salesOpen, true);
+  const last = JSON.parse(r.sim.bridge.staffInfo(STAFF_PIN)).sessions[0];
+  assert.deepEqual([last.state, last.washModel, last.paidMethod], ['COMPLETED', 'SELF_WASH', 'vietqr']);
+});
+
+test('WEB-05: tự rửa: chưa đủ thời gian tối thiểu thì chưa bấm xong được; tạm dừng thì đồng hồ và thiết bị cùng dừng', () => {
+  const r = rig();
+  r.toSelfWashing();
+  r.wait(3000);
+  assert.equal(r.sim.bridge.stageDone(), 'MIN_DURATION_NOT_REACHED');
+  let st = r.stage();
+  assert.deepEqual([st.seq, st.canComplete, st.completeInS, st.canPause], [1, false, 7, true]);
+
+  assert.equal(r.sim.bridge.stagePause(), '');
+  st = r.stage();
+  assert.deepEqual([st.paused, st.canPause, st.remainingS], [true, false, 27]);
+  assert.equal(r.snap().machine.function, null, 'tạm dừng thì tắt nước');
+  assert.equal(r.wait(20000).session.stage.remainingS, 27, 'đang tạm dừng thì đồng hồ đứng yên');
+  assert.equal(r.sim.bridge.stageResume(), '');
+  st = r.stage();
+  assert.deepEqual([st.paused, st.remainingS], [false, 27]);
+  assert.equal(r.snap().machine.function, 'WATER');
+
+  r.wait(8000);
+  assert.equal(r.sim.bridge.stageDone(), '', 'đủ 10 giây tối thiểu thì khách được bấm xong sớm');
+  assert.equal(r.stage().seq, 2);
+
+  // Công đoạn tự chà không cho tạm dừng (không có thiết bị nào đang chạy để dừng).
+  assert.equal(r.wait(20000).session.stage.seq, 3);
+  assert.equal(r.sim.bridge.stagePause(), 'PAUSE_NOT_ALLOWED');
+  assert.equal(r.sim.bridge.stageDone(), '');
+
+  // Tạm dừng quá 2 phút thì tự chạy tiếp, để khu rửa không bị giữ mãi.
+  assert.equal(r.stage().seq, 4);
+  assert.equal(r.sim.bridge.stagePause(), '');
+  st = r.wait(121000).session.stage;
+  assert.deepEqual([st.seq, st.paused, st.remainingS], [4, false, 29]);
+  assert.equal(r.snap().machine.function, 'WATER');
+});
+
+test('WEB-05: tự rửa: không bấm Bắt đầu thì lượt bị bỏ; khách bỏ đi giữa chừng thì lượt tự kết thúc', () => {
+  const r = rig();
+  r.toSelfReady();
+  assert.equal(r.sim.test.expireStart(), '');
+  const a = r.snap();
+  assert.deepEqual([a.session.state, a.session.failReason], ['ABANDONED', 'start_timeout']);
+  assert.deepEqual(r.sim.test.info().functionLog, [], 'chưa bấm Bắt đầu thì thiết bị chưa hề bật');
+  r.sim.bridge.dismiss();
+
+  // Khách bấm Bắt đầu rồi bỏ đi: công đoạn chờ khách sẽ tự chuyển sau thời gian chờ thêm đã cấu hình.
+  r.toSelfWashing();
+  assert.equal(r.wait(30000).session.stage.seq, 2);
+  assert.equal(r.wait(20000).session.stage.seq, 3);
+  let st = r.wait(359000).session.stage;
+  assert.deepEqual([st.seq, st.phase, st.autoInS], [3, 'overtime', 1], 'chờ đủ 60 giây + 300 giây chờ thêm');
+  st = r.wait(1000).session.stage;
+  assert.deepEqual([st.seq, st.remainingS], [4, 30]);
+  assert.equal(r.wait(30000).session.stage.seq, 5);
+  assert.equal(r.wait(129000).session.state, 'WASHING');
+  const done = r.wait(1000);
+  assert.equal(done.session.state, 'COMPLETED', 'không ai xác nhận thì hết thời gian chờ lượt cũng đóng lại');
+  assert.equal(done.machine.function, null);
+});
+
+test('WEB-05: nhân viên gia hạn, xác nhận thay khách và kết thúc lượt tự rửa bị kẹt', () => {
+  const r = rig();
+  assert.equal(r.sim.bridge.staff(STAFF_PIN, 'end_session', ''), 'Không có lượt tự rửa nào đang chạy');
+  r.toSelfWashing();
+  assert.equal(r.sim.test.staffExtendStage(), '');
+  let st = r.stage();
+  assert.deepEqual([st.seq, st.targetS, st.remainingS], [1, 60, 60], 'gia hạn 30 giây thì đồng hồ dài thêm 30 giây');
+  assert.equal(r.sim.test.staffCompleteStage(), '');
+  assert.equal(r.stage().seq, 2);
+  assert.equal(r.sim.bridge.staff('0000', 'end_session', ''), 'Sai mã PIN');
+  assert.equal(r.sim.bridge.staff(STAFF_PIN, 'end_session', ''), '');
+  const done = r.snap();
+  assert.deepEqual([done.session.state, done.session.endedBy], ['COMPLETED', 'staff']);
+  assert.equal(done.machine.function, null, 'kết thúc lượt thì tắt hết thiết bị');
+});
+
+test('WEB-05: rửa tự động hiện từng công đoạn theo quy trình; máy báo xong là lượt xong', () => {
+  const r = rig();
+  r.choose('BASIC');
+  assert.equal(r.sim.test.pay(), '');
+  assert.equal(r.wait(1500).session.state, 'POSITIONING');
+  const w = r.wait(8500).session;
+  assert.equal(w.state, 'WASHING');
+  assert.equal(w.washModel, 'AUTOMATIC_WASH');
+  assert.deepEqual(w.stages.map((x) => x.name), ['Xịt nước', 'Xịt xà phòng', 'Chổi quay', 'Xịt nước lần cuối']);
+  assert.deepEqual(w.stages.map((x) => x.seconds), [20, 15, 40, 20]);
+  assert.deepEqual(w.stages.map((x) => x.mark), ['current', 'pending', 'pending', 'pending']);
+  const w2 = r.wait(4000).session;
+  assert.equal(w2.stepName, 'Xịt xà phòng');
+  assert.deepEqual(w2.stages.map((x) => x.mark), ['done', 'current', 'pending', 'pending']);
+  assert.equal(r.sim.bridge.stageDone(), 'STEP_NOT_RUNNING', 'rửa tự động thì khách không bấm chuyển công đoạn');
+  const done = r.wait(16000);
+  assert.equal(done.session.state, 'COMPLETED', 'máy báo xong là xong, không cần ai xác nhận');
+  assert.ok(done.session.stages.every((x) => x.mark === 'done'));
+});
+
+test('WEB-05: tiền mặt đưa nhân viên: nhân viên bấm Đã thu trên WashConnect thì mới coi là đã trả', () => {
+  const r = rig();
+  const s = r.choose('BASIC', 'cash').session;
+  assert.equal(s.method, 'cash');
+  assert.equal(s.payment.method, 'cash');
+  assert.equal(s.payment.qrString, null, 'tiền mặt thì không có mã QR');
+  assert.deepEqual(s.cash, { inserted: 0, received: 0, staff: true, acceptor: true, open: true });
+  assert.equal(r.wait(60000).session.state, 'AWAITING_PAYMENT', 'chưa ai xác nhận đã thu thì vẫn phải chờ');
+  assert.equal(r.sim.test.pay(), '');
+  assert.equal(r.snap().session.state, 'PAID');
+  assert.equal(r.wait(1500).session.state, 'POSITIONING');
+  assert.equal(r.wait(8500).session.state, 'WASHING');
+  r.sim.test.skipWash();
+  assert.equal(r.wait(2000).session.state, 'COMPLETED');
+  const last = JSON.parse(r.sim.bridge.staffInfo(STAFF_PIN)).sessions[0];
+  assert.deepEqual([last.paidMethod, last.cashInserted], ['cash', 0]);
+});
+
+test('WEB-05: máy nhận tiền giấy: cộng dồn từng tờ, đủ tiền mới rửa, khe chỉ mở khi đang chờ trả tiền mặt', () => {
+  const r = rig();
+  assert.notEqual(r.sim.test.insertNote(20000), '', 'không có lượt nào thì khe khóa');
+  assert.equal(r.sim.test.info().strayCash, 20000, 'tiền lạc vẫn được ghi lại để đối soát');
+
+  r.choose('SELF_BASIC', 'vietqr');
+  assert.equal(r.sim.test.info().gateOpen, false);
+  assert.notEqual(r.sim.test.insertNote(20000), '', 'đang chờ quét QR thì khe vẫn khóa');
+  assert.equal(r.sim.test.info().cashInserted, 0);
+
+  r.sim.bridge.changeMethod('cash');
+  assert.equal(r.sim.test.info().gateOpen, true);
+  assert.equal(r.sim.test.insertNote(20000), '');
+  let s = r.wait(5000).session;
+  assert.equal(s.state, 'AWAITING_PAYMENT', 'chưa đủ tiền thì chưa rửa');
+  assert.deepEqual([s.cash.inserted, s.cash.open, s.payment.cashReceived], [20000, true, 20000]);
+
+  r.sim.bridge.changeMethod('vietqr');
+  const locked = r.snap();
+  assert.equal(locked.session.method, 'cash', 'máy đã nhận tiền giấy thì không đổi cách trả');
+  assert.ok(locked.notice);
+
+  assert.equal(r.sim.test.insertNote(20000), '');
+  s = r.snap().session;
+  assert.equal(s.state, 'AWAITING_PAYMENT', 'kiosk không tự coi là đã trả: chờ máy chủ cộng đủ rồi báo về');
+  assert.deepEqual([s.cash.inserted, s.cash.open], [40000, false], 'đủ tiền thì khóa khe ngay');
+  assert.notEqual(r.sim.test.insertNote(10000), '');
+  assert.equal(r.wait(1000).session.state, 'PAID');
+  const ready = r.wait(1500).session;
+  assert.equal(ready.state, 'SELF_READY');
+  assert.equal(ready.cash.inserted, 40000, 'trả thừa 10.000 đ: màn hình biết để báo khách là tiền thừa được ghi có');
+  assert.equal(r.sim.test.info().gateOpen, false);
+});
+
+test('WEB-05: hủy sau khi đã đút một phần tiền: lượt hủy, số tiền máy đã nhận được ghi lại', () => {
+  const r = rig();
+  r.choose('BASIC', 'cash');
+  assert.equal(r.sim.test.insertNote(20000), '');
+  r.sim.bridge.cancel();
+  const c = r.snap();
+  assert.equal(c.session.state, 'CANCELLED');
+  assert.equal(r.sim.test.info().gateOpen, false);
+  const info = JSON.parse(r.sim.bridge.staffInfo(STAFF_PIN));
+  assert.deepEqual([info.sessions[0].state, info.sessions[0].cashInserted, info.sessions[0].paidMethod], ['CANCELLED', 20000, '']);
+  assert.ok(info.audit.some((line) => line.includes('20000') && line.includes('ghi có')), 'nhật ký ghi số tiền phải trả lại hoặc ghi có cho khách');
 });

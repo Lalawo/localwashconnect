@@ -2,6 +2,22 @@
 
 Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test` hoặc `web-preview/test`, nhắc mã yêu cầu trong chú thích hoặc tên kiểm thử) hoặc `tay` (kiểm trên thiết bị thật hoặc xem bằng mắt theo hướng dẫn).
 
+## Đồng bộ cấu hình từ WashConnect
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| CFG-01 | Gói, giá, quy trình, tên công đoạn, số giây của từng công đoạn và cách trả tiền đều lấy từ `GET /device/config`. Kiosk không viết cứng tên công đoạn hay thời gian nào | Đổi tên và số giây một công đoạn trong cấu hình thì màn hình và bộ đếm của lượt sau đổi theo | tự động |
+| CFG-02 | Kiosk tự tải lại khi `configVersion` đổi. Cấu hình mới chỉ áp dụng cho lượt sau; lượt đang chạy giữ quy trình đã chụp lúc tạo lượt | Đổi cấu hình giữa lúc đang rửa thì lượt đó vẫn chạy số giây cũ | tự động |
+| CFG-03 | Máy chủ đời cũ chưa trả `workflows` thì kiosk vẫn bán rửa tự động như trước, tên bước lấy từ danh sách `steps` của gói | Cấu hình không có `workflows`: trả tiền xong máy vẫn rửa và lượt hoàn tất | tự động |
+| CFG-04 | Kiosk chỉ bán gói mà thiết bị tại trạm làm được: gói có công đoạn cần một chức năng (ví dụ `WATER`) chưa khai báo trên kiosk thì không hiện | Quy trình cần chức năng lạ: gói đó không có trong danh sách bán | tự động |
+
+## Chọn hình thức rửa
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| MODE-01 | Khi cấu hình có gói của cả Tự rửa và Rửa tự động, kiosk hỏi khách chọn hình thức trước khi chọn gói. Chỉ có một hình thức thì bỏ qua bước này | Trạng thái gửi cho giao diện liệt kê đúng các hình thức, mỗi gói mang hình thức và quy trình của nó | tự động |
+| MODE-02 | Gói thuộc quy trình nào thì lượt chạy đúng quy trình đó. Kiosk gửi `workflowCode` khi tạo lượt và dùng danh sách công đoạn máy chủ trả về làm bản chụp của lượt | Chọn gói tự rửa: yêu cầu tạo lượt có `workflowCode` của gói | tự động |
+
 ## Nhận diện biển số (ANPR)
 
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
@@ -32,11 +48,11 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | PAY-07 | Chỉ ở chế độ thử mới có nút giả lập tiền về; nối máy rửa thật thì nút này đòi PIN | Máy chủ thật: không có nút | tay |
 | PAY-08 | Ở chế độ thử, mã QR trên màn hình không được là mã chuyển khoản thật, để không ai quét nhầm mà mất tiền | Mã QR thử chỉ là chữ mẫu mang dòng "CHE DO THU", không theo chuẩn VietQR | tự động |
 
-## Rửa xe
+## Rửa xe (chung và rửa tự động)
 
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
 | --- | --- | --- | --- |
-| WASH-01 | Chỉ ra lệnh chạy khi phiên đã trả và máy sẵn sàng. Ghi SQLite trước khi gửi | Sau xác nhận tiền, máy nhận đúng chương trình và tùy chọn | tự động |
+| WASH-01 | Rửa tự động: chỉ ra lệnh chạy khi phiên đã trả và máy sẵn sàng. Ghi SQLite trước khi gửi | Sau xác nhận tiền, máy nhận đúng chương trình và tùy chọn | tự động |
 | WASH-02 | Gửi `wash.started` khi máy bắt đầu, `wash.completed` khi máy báo xong. Lượt đóng ngay, không kiểm tra | Hai sự kiện có trong hàng đợi và được máy chủ nhận | tự động |
 | WASH-03 | Máy lỗi hoặc dừng khẩn cấp sau khi khách đã trả: phiên FAULTED, gửi `wash.faulted` | Tạo lỗi giữa lúc rửa thì có `wash.faulted` và `machine.error` | tự động |
 | WASH-04 | Đã trả mà quá hạn xe không vào vị trí: phiên ABANDONED, gửi `wash.abandoned` | Xe không vào thì có `wash.abandoned` | tự động |
@@ -45,12 +61,48 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | EVT-01 | Sự kiện nằm trong hàng đợi trên thiết bị tới khi máy chủ nhận | Sau một lượt, hàng đợi về 0 | tự động |
 | RATE-01 | Màn hình rửa xong cho đánh giá 1 đến 5 sao, gửi `visit.rated` | Bấm 5 sao thì có sự kiện `visit.rated` | tự động |
 
+## Tự rửa
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| SELF-01 | Sau khi máy chủ xác nhận tiền, kiosk chờ khách bấm Bắt đầu rồi mới chạy đồng hồ. Quá hạn không bấm: phiên ABANDONED, gửi `wash.abandoned` để máy chủ ghi credit | Trả tiền xong không bấm: hết hạn thì có `wash.abandoned`, không chức năng nào được bật | tự động |
+| SELF-02 | Mỗi công đoạn chạy đúng số giây cấu hình, có đếm ngược. Công đoạn theo giờ hết giờ thì tự kết thúc và tự sang công đoạn sau | Quy trình mẫu chạy hết các công đoạn theo đúng thứ tự | tự động |
+| SELF-03 | Công đoạn có thiết bị: kiosk bật đúng chức năng (`deviceFunction`) khi công đoạn chạy và tắt ngay khi công đoạn kết thúc, tạm dừng, hoặc lượt đóng. Không bao giờ bật hai chức năng cùng lúc. Lệnh bật kèm số giây tối đa để bộ điều khiển tự tắt nếu kiosk treo | Máy giả lập ghi nhận: nước bật ở công đoạn nước, xà phòng ở công đoạn xà phòng, tắt hết ở công đoạn thủ công và khi lượt xong | tự động |
+| SELF-04 | Công đoạn thủ công chỉ kết thúc khi khách bấm, đồng hồ chỉ để nhắc. Quá giờ quá giới hạn (`overtimeLimitSeconds`) thì làm theo `timeoutAction` của cấu hình: sang công đoạn sau, kết thúc lượt, báo lỗi, hoặc chờ tiếp | Không bấm ở công đoạn chà cọ: hết giới hạn thì tự sang công đoạn sau | tự động |
+| SELF-05 | Khách bấm "Sang bước tiếp" được khi đã qua thời gian tối thiểu của công đoạn (`minSeconds`). Khách không bấm xong được công đoạn loại `DEVICE` | Bấm sớm hơn thời gian tối thiểu thì bị từ chối, sau đó thì được | tự động |
+| SELF-06 | Công đoạn cho phép tạm dừng: bấm Tạm dừng thì tắt chức năng và đứng đồng hồ, bấm Tiếp tục thì chạy tiếp phần còn lại. Tạm dừng quá 2 phút thì tự chạy tiếp | Tạm dừng rồi tiếp tục: thời gian còn lại không bị trừ phần đã dừng | tự động |
+| SELF-07 | Mỗi lần bắt đầu, kết thúc, tạm dừng, tiếp tục một công đoạn, kiosk gửi `stage.started`, `stage.completed`, `stage.paused`, `stage.resumed` kèm đúng thời điểm và nguồn (`device` hoặc `customer`). Hết quy trình thì gửi `wash.completed` và đóng lượt | Sau một lượt tự rửa, hàng đợi có đủ các sự kiện theo đúng thứ tự | tự động |
+| SELF-08 | Kiosk tự đếm giờ và tự tắt thiết bị kể cả khi mất mạng. Sự kiện nằm trong hàng đợi và được gửi bù khi có mạng lại | Ngắt máy chủ sau khi trả tiền: lượt tự rửa vẫn chạy hết, có mạng lại thì hàng đợi về 0 | tự động |
+| SELF-09 | Bộ điều khiển báo lỗi, dừng khẩn, hoặc mất kết nối quá 20 giây khi đang tự rửa: tắt chức năng, phiên FAULTED, gửi `wash.faulted` | Tạo lỗi giữa lúc tự rửa thì có `wash.faulted` | tự động |
+| SELF-10 | Mất điện giữa lúc tự rửa: khi bật lại kiosk tắt hết chức năng trước. Gián đoạn dưới 30 giây thì chạy tiếp theo mốc đã lưu, lâu hơn thì FAULTED để máy chủ ghi credit | Dừng agent giữa lúc tự rửa rồi bật lại ngay: lượt chạy tiếp và hoàn tất | tự động |
+| SELF-11 | Nhân viên hoàn thành hoặc bỏ qua một công đoạn trên WashConnect thì kiosk làm theo trong vài giây | Máy chủ đánh dấu công đoạn thủ công đã xong bởi nhân viên: kiosk sang công đoạn sau | tự động |
+| SELF-12 | Nhân viên kết thúc một lượt tự rửa đang kẹt ngay tại kiosk bằng menu nhân viên (cần PIN) | Thử trên thiết bị | tay |
+
+## Rửa tự động theo quy trình
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| AUTO-01 | Trước lệnh chạy, kiosk gửi cho máy danh sách công đoạn và số giây của từng công đoạn lấy từ quy trình của lượt (bảng KẾ HOẠCH trong bảng thanh ghi) | Máy giả lập nhận đúng số công đoạn, mã chức năng và số giây | tự động |
+| AUTO-02 | Màn hình hiện tên công đoạn theo quy trình. Kiosk gửi `stage.started` khi máy nhận lệnh (công đoạn đưa xe vào vị trí) và mỗi khi máy sang công đoạn mới | Sau một lượt, hàng đợi có `stage.started` của các công đoạn theo thứ tự | tự động |
+| AUTO-03 | Máy báo xong là lượt đóng, không có bước nhân viên xác nhận xe ra. Khách không bấm xong được công đoạn nào của máy | Máy báo hoàn tất thì phiên COMPLETED và có `wash.completed` | tự động |
+
+## Tiền mặt
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| CASH-01 | Chỉ hiện "Tiền mặt" khi cấu hình có `cash` và có ít nhất một cách nhận: nhân viên xác nhận, hoặc máy nhận tiền giấy đã khai báo trên kiosk | Cấu hình không có `cash` thì chọn tiền mặt bị từ chối | tự động |
+| CASH-02 | Trả cho nhân viên: kiosk tạo yêu cầu trả `cash` rồi chờ máy chủ báo đã trả (nhân viên bấm Đã thu trên WashConnect). Kiosk không tự coi là đã trả | Chưa có xác nhận thì phiên đứng ở chờ trả tiền; có xác nhận thì sang bước rửa | tự động |
+| CASH-03 | Máy nhận tiền giấy: mỗi lần tiền vào kiosk gửi `cash.inserted` kèm số tiền (lưu bền, không gửi trùng) và hiện tổng đã nhận. Chỉ sang bước rửa khi máy chủ báo đã trả | Đút 20.000 rồi 50.000 cho đơn 60.000: hai sự kiện, máy chủ báo đã trả, phiên sang bước rửa | tự động |
+| CASH-04 | Máy nhận tiền chỉ được mở khi phiên đang chờ trả tiền. Tiền vào ngoài lúc đó vẫn được báo về máy chủ để đối soát. Đã có tiền giấy trong máy thì không đổi sang cách trả khác được | Tiền vào khi không có lượt: vẫn có `cash.inserted` không kèm lượt | tự động |
+| CASH-05 | Hủy hoặc hết hạn khi đã đút một phần tiền: màn hình báo rõ số tiền máy đã nhận và mã lượt để khách được ghi có | Đút 20.000 rồi hủy: phiên CANCELLED, trạng thái gửi cho giao diện có số tiền đã nhận | tự động |
+
 ## Máy rửa
 
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
 | --- | --- | --- | --- |
 | PLC-01 | Lệnh chỉ coi là đã nhận khi máy chép lại số thứ tự lệnh. Không gửi lại mù | Lệnh hợp lệ được xác nhận qua Modbus TCP | tự động |
 | PLC-02 | Máy từ chối lệnh (đang lỗi) thì kiosk báo lỗi, không coi là đang rửa | Gửi lệnh khi máy lỗi thì nhận lỗi | tự động |
+| PLC-04 | Bảng thanh ghi có thêm: bảng KẾ HOẠCH công đoạn, lệnh bật chức năng tự rửa kèm số giây tối đa, chức năng đang bật, bộ đếm xung của máy nhận tiền giấy | Ghi kế hoạch rồi lệnh chạy: máy giả lập chạy đúng kế hoạch và báo số thứ tự công đoạn | tự động |
 | PLC-03 | Mất kết nối máy rửa quá 6 giây thì ngừng bán | Rút dây mạng PLC: màn hình báo tạm ngưng | tay |
 
 ## Vận hành
@@ -71,4 +123,5 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | WEB-01 | Bản thử trên web dùng đúng các file giao diện của ứng dụng Android, chỉ thay cầu nối sang phần Java bằng bộ giả lập. Bộ giả lập không nằm trong APK | Trang thử nạp `sim.js` trước `app.js`; các file giao diện máy chủ trả về giống hệt file trong APK | tự động |
 | WEB-02 | Bản thử trên web ghi rõ trên màn hình là giả lập, không gọi máy chủ WashConnect và không bao giờ hiện mã chuyển khoản thật | Trạng thái có `webPreview`; mã QR của cả 4 cách trả tiền chỉ là chữ mẫu "CHE DO THU" | tự động |
 | WEB-03 | Bộ giả lập trên web đi đúng các nhánh của quy trình: trả tiền rồi rửa xong, QR hết hạn, hủy, máy lỗi, dừng khẩn, xe không vào vị trí, camera đọc biển số, tạm ngưng bán | Mỗi nhánh có một kiểm thử chạy bằng Node | tự động |
+| WEB-05 | Bản thử trên web có đủ hai hình thức rửa và tiền mặt: chọn Tự rửa hoặc Rửa tự động, chạy từng công đoạn tự rửa có đếm ngược, tạm dừng, nhân viên xác nhận đã thu tiền, đút tiền giấy vào máy nhận tiền | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
 | WEB-04 | Máy chủ web của bản thử không cần cài thêm gói nào, nghe ở cổng lấy từ biến `PORT` (mặc định 3000), có `/healthz`, và không phục vụ file nào ngoài giao diện | `/healthz` trả 200; đường dẫn lạ hoặc cố leo ra ngoài thư mục trả 404 | tự động |

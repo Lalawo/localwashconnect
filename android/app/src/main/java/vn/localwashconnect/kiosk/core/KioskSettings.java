@@ -15,8 +15,28 @@ public final class KioskSettings {
     public int commandsPollS = 15;
     public long outboxFlushMs = 3000;
     public int backendOfflineS = 90;
-    public long tickMs = 300;
+    public long tickMs = 200;
     public int recoveryWaitS = 20;
     public long anprPollMs = 3000;
     public int anprMaxAgeS = 180;
+
+    // ----- Tự rửa -----
+    /** Đã trả tiền mà quá ngần này giây không bấm Bắt đầu thì bỏ dở lượt (máy chủ ghi credit). */
+    public int selfStartTimeoutS = 300;
+    /** Mất kết nối bộ điều khiển quá ngần này giây khi đang tự rửa thì dừng lượt. */
+    public int selfOfflineFaultS = 20;
+    /** Mất điện giữa lúc tự rửa: gián đoạn dài hơn ngần này giây thì dừng lượt thay vì chạy tiếp. */
+    public int selfRecoveryMaxGapS = 30;
+    /** Tạm dừng lâu hơn ngần này giây thì tự chạy tiếp, để khoang không bị giữ mãi. */
+    public int pauseMaxS = 120;
+    /** Số giây cộng thêm vào thời gian tối đa gửi kèm lệnh bật chức năng (bộ điều khiển tự tắt sau đó). */
+    public int functionGuardS = 5;
+    /** Thử bật/tắt chức năng không được ngần này lần liên tiếp thì dừng lượt. */
+    public int functionMaxFailures = 4;
+    /** Chu kỳ hỏi máy chủ về lượt đang tự rửa, để làm theo nhân viên. */
+    public long visitPollMs = 3000;
+
+    // ----- Tiền mặt -----
+    /** Mỗi xung của máy nhận tiền giấy ứng với bao nhiêu đồng. */
+    public int cashPulseValue = 10000;
 }

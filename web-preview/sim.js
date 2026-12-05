@@ -4,52 +4,243 @@
  *
  * File này đóng vai "cầu nối" window.Kiosk mà trong ứng dụng Android do phần Java (Agent) cung cấp.
  * Ở đây KHÔNG có máy chủ WashConnect và KHÔNG có máy rửa: tất cả là giả lập chạy ngay trong trình duyệt,
- * để xem và bấm thử giao diện. Không có đồng tiền nào được thu, mã QR chỉ là chữ mẫu.
+ * để xem và bấm thử giao diện. Không có đồng tiền nào được thu, mã QR chỉ là chữ mẫu, tiền mặt chỉ là nút bấm.
+ *
+ * Có đủ hai hình thức rửa (Tự rửa, Rửa tự động) với quy trình và số giây từng công đoạn giống cấu hình mẫu
+ * của máy chủ thử trong ứng dụng (core/DemoBackend.java), và tiền mặt theo hai cách (nhân viên, máy nhận tiền giấy).
  *
  * File này không nằm trong APK. Trong ứng dụng thật, window.Kiosk đã có sẵn nên file này không làm gì.
- * Hành vi bám theo core/Agent.java và core/PlcSimulator.java; kiểm thử ở web-preview/test/.
+ * Hành vi bám theo core/Agent.java, core/StageEngine.java và core/PlcSimulator.java; kiểm thử ở web-preview/test/.
  */
 (function (root) {
   var DEMO_QR_PREFIX = 'CHE DO THU - KHONG PHAI MA THANH TOAN';
   var STAFF_PIN = '1234';
+  var SELF = 'SELF_WASH', AUTO = 'AUTOMATIC_WASH';
+
+  // =====================================================================
+  // Bộ đếm giờ từng công đoạn: cùng công thức và cùng luật với core/StageEngine.java
+  //   đã chạy = (lúc tạm dừng hoặc bây giờ) - lúc bắt đầu - tổng thời gian tạm dừng
+  //   còn lại = mục tiêu + gia hạn - đã chạy
+  // =====================================================================
+  var Stage = (function () {
+    function isDone(s) { return s.status === 'completed' || s.status === 'skipped' || s.status === 'timed_out' || s.status === 'failed'; }
+    function isLive(s) { return s.status === 'running' || s.status === 'paused'; }
+    function timerDriven(s) { return s.controlType === 'TIMER' || s.controlType === 'TIMER_DEVICE'; }
+    function budgetMs(s) { return Math.round((s.targetSeconds + (s.extendedSeconds || 0)) * 1000); }
+    function elapsedMs(s, now) {
+      if (!s.startedAt) return 0;
+      var end = s.completedAt != null ? s.completedAt : (s.pausedAt != null ? s.pausedAt : now);
+      return Math.max(0, end - s.startedAt - (s.pausedMs || 0));
+    }
+    function remainingMs(s, now) { return budgetMs(s) - elapsedMs(s, now); }
+    function expiryAt(s) { return s.startedAt + budgetMs(s) + (s.pausedMs || 0); }
+    function graceMs(s) { return Math.round((s.overtimeLimitSeconds || 0) * 1000); }
+    function minMs(s) { return Math.round((s.minSeconds || 0) * 1000); }
+    function current(steps) { for (var i = 0; i < steps.length; i++) if (isLive(steps[i])) return steps[i]; return null; }
+    function find(steps, seq) { for (var i = 0; i < steps.length; i++) if (steps[i].sequenceNo === seq) return steps[i]; return null; }
+    function nextPending(steps, after) {
+      var best = null;
+      steps.forEach(function (s) { if (s.sequenceNo > after && s.status === 'pending' && (!best || s.sequenceNo < best.sequenceNo)) best = s; });
+      return best;
+    }
+    function allDone(steps) { return steps.length > 0 && steps.every(isDone); }
+    /** Khách có được bấm xong công đoạn này không (công đoạn của máy thì không). */
+    function customerAllowed(s) {
+      if (s.controlType === 'DEVICE') return false;
+      if (s.controlType === 'MANUAL') return s.confirmationBy !== 'staff';
+      return true;
+    }
+    function begin(s, at) { s.status = 'running'; s.startedAt = at; delete s.pausedAt; }
+    function finish(s, at, source, status) {
+      if (s.status === 'paused' && s.pausedAt != null) { s.pausedMs = (s.pausedMs || 0) + Math.max(0, at - s.pausedAt); delete s.pausedAt; }
+      s.status = status; s.completedAt = at; s.completionSource = source;
+    }
+    function after(steps, s, at) {
+      if (s.autoAdvance === false) return;
+      var n = nextPending(steps, s.sequenceNo);
+      if (n) begin(n, at);
+    }
+    function startSession(steps, at) { if (!current(steps)) { var f = nextPending(steps, 0); if (f) begin(f, at); } }
+
+    /** Đưa đồng hồ tới `now`. Trả null khi lượt còn chạy, hoặc completed | end_session | fault. */
+    function advance(steps, now) {
+      for (var guard = 0; guard < steps.length * 2 + 2; guard++) {
+        var s = current(steps);
+        if (!s || s.status !== 'running' || remainingMs(s, now) > 0) break;
+        var endAt = expiryAt(s);
+        if (timerDriven(s) && s.autoComplete) { finish(s, endAt, 'timer', 'completed'); after(steps, s, endAt); continue; }
+        var limitAt = endAt + graceMs(s), action = s.timeoutAction || 'wait';
+        if (now < limitAt || action === 'wait') break;
+        if (action === 'advance') { finish(s, limitAt, 'timer', 'completed'); after(steps, s, limitAt); continue; }
+        if (action === 'fault') { finish(s, limitAt, 'system', 'failed'); return 'fault'; }
+        if (action === 'end_session') {
+          finish(s, limitAt, 'system', 'timed_out');
+          steps.forEach(function (x) { if (x.status === 'pending') finish(x, limitAt, 'system', 'skipped'); });
+          return 'end_session';
+        }
+        break;
+      }
+      return allDone(steps) ? 'completed' : null;
+    }
+
+    /** Khách (hoặc nhân viên) báo một công đoạn đã xong. Trả { error } hoặc { outcome }. */
+    function complete(steps, seq, at, source, skip) {
+      var out = advance(steps, at);
+      if (out) return { outcome: out };
+      var s = find(steps, seq);
+      if (!s) return { error: 'STEP_NOT_FOUND' };
+      if (isDone(s)) return {};
+      if (!isLive(s)) return { error: 'STEP_NOT_RUNNING' };
+      if (source === 'customer' && !customerAllowed(s)) return { error: 'SOURCE_NOT_ALLOWED' };
+      if (!skip && source === 'customer' && s.controlType !== 'MANUAL' && elapsedMs(s, at) < minMs(s)) return { error: 'MIN_DURATION_NOT_REACHED' };
+      finish(s, at, source, skip ? 'skipped' : 'completed');
+      after(steps, s, at);
+      return { outcome: advance(steps, at) };
+    }
+    function pause(steps, seq, at, source) {
+      var out = advance(steps, at);
+      if (out) return { outcome: out };
+      var s = find(steps, seq);
+      if (!s) return { error: 'STEP_NOT_FOUND' };
+      if (s.status === 'paused') return {};
+      if (s.status !== 'running') return { error: 'STEP_NOT_RUNNING' };
+      if (!s.pauseAllowed && source !== 'staff') return { error: 'PAUSE_NOT_ALLOWED' };
+      s.status = 'paused'; s.pausedAt = at;
+      return {};
+    }
+    function resume(steps, seq, at) {
+      var s = find(steps, seq);
+      if (!s) return { error: 'STEP_NOT_FOUND' };
+      if (s.status === 'running') return {};
+      if (s.status !== 'paused' || s.pausedAt == null) return { error: 'STEP_NOT_RUNNING' };
+      s.pausedMs = (s.pausedMs || 0) + Math.max(0, at - s.pausedAt);
+      delete s.pausedAt; s.status = 'running';
+      return { outcome: advance(steps, at) };
+    }
+    function finishAll(steps, at, source) {
+      steps.forEach(function (s) {
+        if (isDone(s)) return;
+        if (!s.startedAt) s.startedAt = at;
+        finish(s, at, source, 'completed');
+      });
+    }
+    function remainingTotalS(steps, now) {
+      var total = 0;
+      steps.forEach(function (s) { if (!isDone(s)) total += isLive(s) ? Math.max(0, remainingMs(s, now)) / 1000 : s.targetSeconds; });
+      return Math.ceil(total);
+    }
+    function phase(s, now) {
+      if (!isLive(s)) return null;
+      var r = remainingMs(s, now);
+      if (r <= 0) return 'overtime';
+      var warn = Math.round((s.warningBeforeSeconds || 0) * 1000);
+      return warn > 0 && r <= warn ? 'warning' : 'running';
+    }
+    /** Công đoạn đang chạy, dạng gọn cho giao diện (cùng tên trường với StageEngine.view). */
+    function view(s, now) {
+      var remaining = remainingMs(s, now), minLeft = minMs(s) - elapsedMs(s, now), manual = s.controlType === 'MANUAL';
+      var can = isLive(s) && customerAllowed(s) && (manual || minLeft <= 0);
+      var v = {
+        seq: s.sequenceNo, code: s.stageCode, name: s.stageName, controlType: s.controlType, 'function': s.deviceFunction || null, status: s.status,
+        targetS: Math.round(budgetMs(s) / 1000), remainingS: Math.ceil(Math.max(0, remaining) / 1000),
+        overtimeS: remaining < 0 ? Math.floor(-remaining / 1000) : 0, phase: phase(s, now), canComplete: can,
+        completeInS: manual || minLeft <= 0 ? 0 : Math.ceil(minLeft / 1000),
+        canPause: s.status === 'running' && !!s.pauseAllowed, paused: s.status === 'paused', customerCanFinish: customerAllowed(s)
+      };
+      var action = s.timeoutAction || 'wait';
+      if (remaining <= 0 && action !== 'wait' && s.status === 'running') v.autoInS = Math.ceil(Math.max(0, remaining + graceMs(s)) / 1000);
+      return v;
+    }
+    return { isDone: isDone, isLive: isLive, current: current, find: find, startSession: startSession, advance: advance, complete: complete,
+      pause: pause, resume: resume, finishAll: finishAll, remainingTotalS: remainingTotalS, view: view, remainingMs: remainingMs };
+  })();
+
+  // =====================================================================
+  // Cấu hình mẫu: giống cấu hình của máy chủ thử trong ứng dụng (core/DemoBackend.java)
+  // =====================================================================
+  function st(seq, code, name, control, fn, sec, min, warn, autoComplete, by, pause, action, limit) {
+    return { sequenceNo: seq, stageCode: code, stageName: name, controlType: control, deviceFunction: fn, targetSeconds: sec, minSeconds: min,
+      warningBeforeSeconds: warn, autoAdvance: true, autoComplete: autoComplete, confirmationBy: by, pauseAllowed: pause, timeoutAction: action, overtimeLimitSeconds: limit };
+  }
+  function selfWorkflow(code, name, rinse, foam, brush, fin) {
+    return { code: code, name: name, washModel: SELF, stages: [
+      st(1, 'PRE_RINSE', 'Xịt nước', 'TIMER_DEVICE', 'WATER', rinse, 10, 5, true, 'any', true, 'advance', null),
+      st(2, 'FOAM', 'Xịt xà phòng', 'TIMER_DEVICE', 'FOAM', foam, 10, 5, true, 'any', true, 'advance', null),
+      st(3, 'BRUSH_WASH', 'Tự lấy cọ chà rửa', 'MANUAL', null, brush, 0, 10, false, 'customer', false, 'advance', 300),
+      st(4, 'FINAL_RINSE', 'Xịt nước lần cuối', 'TIMER_DEVICE', 'WATER', fin, 10, 5, true, 'any', true, 'advance', null),
+      st(5, 'COMPLETION_CHECK', 'Xác nhận hoàn thành', 'MANUAL', null, 10, 0, 0, false, 'any', false, 'advance', 120)
+    ] };
+  }
+  function autoWorkflow(code, name, foam, brush, fin, premium) {
+    var n = 1, stages = [
+      st(n++, 'VEHICLE_POSITIONING', 'Đưa xe vào vị trí', 'DEVICE', null, 30, 0, 0, false, 'any', false, 'wait', null),
+      st(n++, 'PRE_RINSE', 'Xịt nước', 'TIMER_DEVICE', 'WATER', 20, 0, 0, false, 'any', false, 'wait', null),
+      st(n++, 'FOAM', 'Xịt xà phòng', 'TIMER_DEVICE', 'FOAM', foam, 0, 0, false, 'any', false, 'wait', null),
+      st(n++, 'ROTATING_BRUSH', 'Chổi quay', 'DEVICE', 'BRUSH', brush, 0, 0, false, 'any', false, 'wait', null),
+      st(n++, 'FINAL_RINSE', 'Xịt nước lần cuối', 'TIMER_DEVICE', 'WATER', fin, 0, 0, false, 'any', false, 'wait', null)
+    ];
+    if (premium) {
+      stages.push(st(n++, 'WAX', 'Phủ bóng', 'TIMER_DEVICE', 'WAX', 20, 0, 0, false, 'any', false, 'wait', null));
+      stages.push(st(n++, 'DRY', 'Sấy khô', 'TIMER_DEVICE', 'DRY', 40, 0, 0, false, 'any', false, 'wait', null));
+    }
+    stages.push(st(n, 'MACHINE_COMPLETED', 'Máy báo hoàn tất', 'DEVICE', null, 10, 0, 0, false, 'any', false, 'wait', null));
+    return { code: code, name: name, washModel: AUTO, stages: stages };
+  }
+  /** Các công đoạn khách thấy và máy rửa chạy: bỏ công đoạn "của máy" không có thiết bị ở hai đầu (đưa xe vào, máy báo xong). */
+  function washStages(wf) {
+    if (wf.washModel === SELF) return wf.stages;
+    var bare = function (x) { return x.controlType === 'DEVICE' && !x.deviceFunction; };
+    var a = 0, b = wf.stages.length;
+    while (a < b && bare(wf.stages[a])) a++;
+    while (b > a && bare(wf.stages[b - 1])) b--;
+    return wf.stages.slice(a, b);
+  }
 
   function createSim(opts) {
     opts = opts || {};
     var now = opts.now || function () { return Date.now(); };
 
-    // Thời gian của bản thử (mili giây thật). Rửa chạy nhanh gấp washSpeed lần để khỏi chờ lâu.
+    // Thời gian của bản thử (mili giây thật). Rửa tự động chạy nhanh gấp washSpeed lần để khỏi chờ lâu;
+    // tự rửa chạy đúng số giây cấu hình để thấy đúng đồng hồ đếm ngược ngoài đời.
     var T = {
       creatingMs: 700, qrS: 300, paidMs: 1200, posForwardMs: 5000, posStopMs: 3000, washSpeed: 5,
       doneS: 25, failS: 60, expiredS: 10, cancelledS: 8, positioningTimeoutS: 300, noCarTimeoutS: 20,
-      doneToReadyMs: 2000, paidMachineWaitS: 15, anprMaxAgeS: 180, noticeMs: 4000
+      doneToReadyMs: 2000, paidMachineWaitS: 15, anprMaxAgeS: 180, noticeMs: 4000,
+      selfStartTimeoutS: 300, pauseMaxS: 120, cashConfirmMs: 800
     };
     var k;
     for (k in (opts.timings || {})) T[k] = opts.timings[k];
 
     var OPTIONS = [
-      { code: 'UNDERBODY', name: 'Rửa gầm', price: 20000 },
-      { code: 'EXTRA_DRY', name: 'Sấy kỹ', price: 15000 }
+      { code: 'UNDERBODY', name: 'Rửa gầm', price: 20000, bit: 0 },
+      { code: 'EXTRA_DRY', name: 'Sấy kỹ', price: 15000, bit: 1 }
     ];
-    function pkg(id, name, price, plan, order) {
-      var d = 0, steps = [];
-      plan.forEach(function (p) { d += p[1]; steps.push(p[0]); });
-      return { id: id, name: name, price: price, durationSeconds: d, steps: steps, options: OPTIONS, sortOrder: order, plan: plan };
-    }
+    var WORKFLOWS = {};
+    [autoWorkflow('WF-AUTO-001', 'Rửa tự động tiêu chuẩn', 15, 40, 20, false),
+      autoWorkflow('WF-AUTO-002', 'Rửa tự động kỹ', 25, 70, 30, false),
+      autoWorkflow('WF-AUTO-003', 'Rửa tự động cao cấp', 25, 70, 30, true),
+      selfWorkflow('WF-SELF-001', 'Tự rửa tiêu chuẩn', 30, 20, 60, 30),
+      selfWorkflow('WF-SELF-002', 'Tự rửa kỹ', 45, 30, 90, 45)].forEach(function (w) { WORKFLOWS[w.code] = w; });
     var PACKAGES = [
-      pkg('BASIC', 'Cơ bản', 50000, [['Xịt nước áp lực', 30], ['Chà rửa', 60], ['Xả sạch', 40], ['Sấy khô', 40]], 1),
-      pkg('STANDARD', 'Tiêu chuẩn', 70000, [['Xịt nước áp lực', 30], ['Phun bọt', 30], ['Chà rửa', 70], ['Xả sạch', 40], ['Sấy khô', 50]], 2),
-      pkg('PREMIUM', 'Cao cấp', 90000, [['Xịt nước áp lực', 30], ['Phun bọt', 30], ['Chà rửa', 70], ['Xả sạch', 40], ['Phủ wax', 40], ['Sấy khô', 60]], 3),
-      pkg('PREMIUM_WAX', 'Cao cấp + phủ wax', 120000, [['Xịt nước áp lực', 30], ['Phun bọt', 40], ['Chà rửa kỹ', 90], ['Xả sạch', 40], ['Phủ wax bóng', 60], ['Sấy khô', 70]], 4)
+      { id: 'SELF_BASIC', name: 'Tự rửa cơ bản', price: 30000, workflowCode: 'WF-SELF-001', options: [], sortOrder: 1 },
+      { id: 'SELF_PLUS', name: 'Tự rửa kỹ', price: 45000, workflowCode: 'WF-SELF-002', options: [], sortOrder: 2 },
+      { id: 'BASIC', name: 'Cơ bản', price: 50000, workflowCode: 'WF-AUTO-001', options: OPTIONS, sortOrder: 3 },
+      { id: 'STANDARD', name: 'Tiêu chuẩn', price: 70000, workflowCode: 'WF-AUTO-002', options: OPTIONS, sortOrder: 4 },
+      { id: 'PREMIUM', name: 'Cao cấp', price: 90000, workflowCode: 'WF-AUTO-003', options: OPTIONS, sortOrder: 5 }
     ];
-    var METHODS = ['vietqr', 'momo', 'zalopay', 'vnpay'];
+    var METHODS = ['vietqr', 'momo', 'zalopay', 'vnpay', 'cash'];
+    var CASH = { staff: true, acceptor: true };
+    var modelsOn = [SELF, AUTO];   // trạm thử bán cả hai hình thức; bảng "Tình huống thử" đổi được
 
-    var m = { state: 'ready', errorCode: 0, estop: false, t0: now(), plan: null, noCar: false, test: false };
+    var m = { state: 'ready', errorCode: 0, estop: false, t0: now(), plan: null, noCar: false, test: false, fn: null };
     var s = null;           // lượt đang diễn ra
     var paused = false;
     var detected = null;    // biển số camera vừa đọc
     var seq = 1000;
     var history = [];
     var audit = [];
+    var fnLog = [];         // nhật ký bật/tắt thiết bị tự rửa, ví dụ WATER, OFF, FOAM, OFF
+    var strayCash = 0;      // tiền giấy vào khi không có lượt nào chờ trả
     var notice = null, noticeAt = 0;
     var pinFails = 0, pinLockedUntil = 0;
 
@@ -58,14 +249,26 @@
       if (audit.length > 60) audit.pop();
     }
     function say(text) { notice = text; noticeAt = now(); }
-    function findPkg(id) { for (var i = 0; i < PACKAGES.length; i++) if (PACKAGES[i].id === String(id)) return PACKAGES[i]; return null; }
+    function wfOf(p) { return WORKFLOWS[p.workflowCode]; }
+    function sellable() { return PACKAGES.filter(function (p) { return modelsOn.indexOf(wfOf(p).washModel) >= 0; }); }
+    function findPkg(id) { var ps = sellable(); for (var i = 0; i < ps.length; i++) if (ps[i].id === String(id)) return ps[i]; return null; }
     function normPlate(p) { p = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return p.length >= 5 && p.length <= 10 ? p : ''; }
     function normPhone(p) { p = String(p || '').replace(/\D/g, ''); return /^0\d{9}$/.test(p) ? p : ''; }
+    function isSelf() { return !!s && s.washModel === SELF; }
+
+    /** Gói như giao diện nhận từ Agent: kèm hình thức, quy trình và các công đoạn để hiển thị. */
+    function catalogEntry(p) {
+      var wf = wfOf(p), total = 0;
+      var stages = washStages(wf).map(function (x) { total += x.targetSeconds; return { name: x.stageName, seconds: x.targetSeconds }; });
+      return { id: p.id, name: p.name, price: p.price, durationSeconds: total, steps: stages.map(function (x) { return x.name; }), options: p.options,
+        sortOrder: p.sortOrder, washModel: wf.washModel, workflowCode: wf.code, workflowName: wf.name, stages: stages, totalSeconds: total };
+    }
 
     function setSession(state) { s.state = state; s.t0 = now(); log('Lượt ' + (s.visitCode || 'mới') + ': ' + state); }
     function setMachine(state) { m.state = state; m.t0 = now(); }
     function intent(method) {
       var content = 'WC' + s.visitId;
+      if (method === 'cash') return { method: 'cash', amount: s.amount, transferContent: content, qrString: null, cashReceived: s.cashInserted };
       return {
         method: method, amount: s.amount, transferContent: content,
         // Chữ mẫu, không theo chuẩn VietQR hay ví nào: quét bằng app ngân hàng sẽ không ra lệnh trả tiền.
@@ -77,15 +280,18 @@
       s.failReason = failReason || null;
       setSession(state);
       s.resultUntil = now() + screenS * 1000;
+      if (s.cashInserted > 0 && !s.paidDone) log('Lượt ' + (s.visitCode || '') + ' không thành khi máy đã nhận ' + s.cashInserted + ' đ tiền giấy: máy chủ ghi có cho khách');
       history.unshift({
         at: new Date(now()).toISOString(), 'package': s.packageName, amount: s.amount, state: state,
-        visitId: s.visitId || '', failReason: failReason || '', paidMethod: s.paid ? s.method : ''
+        visitId: s.visitId || '', failReason: failReason || '', paidMethod: s.paidDone ? s.method : '',
+        washModel: s.washModel, cashInserted: s.cashInserted || 0
       });
       if (history.length > 20) history.pop();
     }
+    /** Kế hoạch gửi cho máy rửa tự động: tên và số giây từng công đoạn lấy từ quy trình. Tùy chọn của gói do máy làm thêm. */
     function planFor(p, codes) {
-      var plan = p.plan.map(function (x) { return [x[0], x[1]]; });
-      if (codes.indexOf('UNDERBODY') >= 0) plan.splice(1, 0, ['Rửa gầm', 40]);
+      var plan = washStages(wfOf(p)).map(function (x) { return [x.stageName, x.targetSeconds, x.sequenceNo]; });
+      if (codes.indexOf('UNDERBODY') >= 0) plan[0][1] += 40;
       if (codes.indexOf('EXTRA_DRY') >= 0) plan[plan.length - 1][1] += 30;
       return plan;
     }
@@ -100,7 +306,30 @@
       if (m.estop || m.state === 'estop') return 'estop';
       if (m.state === 'fault') return 'machine_fault';
       if (m.state !== 'ready') return 'machine_busy';
+      if (!sellable().length) return 'no_packages';
       return null;
+    }
+    function machineBad() { return m.state === 'fault' || m.state === 'estop'; }
+    function faultSession() { s.errorCode = m.errorCode; closeSession('FAULTED', m.state === 'estop' ? 'estop' : 'machine_error', T.failS); }
+
+    /** Thiết bị tự rửa phải bật lúc này: của công đoạn đang chạy (không tạm dừng), hoặc null. */
+    function wantedFunction() {
+      if (!s || s.state !== 'WASHING' || !isSelf()) return null;
+      var c = Stage.current(s.stages);
+      return c && c.status === 'running' ? (c.deviceFunction || null) : null;
+    }
+    function syncFunction() {
+      var f = wantedFunction();
+      if (f === m.fn) return;
+      if (m.fn) fnLog.push('OFF');
+      if (f) fnLog.push(f);
+      m.fn = f;
+      if (fnLog.length > 200) fnLog.splice(0, fnLog.length - 200);
+    }
+    function finishSelf(outcome) {
+      if (outcome === 'fault') { closeSession('FAULTED', 'stage_timeout', T.failS); return; }
+      s.selfOutcome = outcome;
+      closeSession('COMPLETED', null, T.doneS);
     }
 
     // Tiến trạng thái theo đồng hồ. Gọi trước mọi thao tác và mọi lần đọc trạng thái.
@@ -112,25 +341,31 @@
       if (m.state === 'washing' && washPos().t >= planTotal(m.plan)) { m.test = false; setMachine('done'); }
       if (m.state === 'done' && t - m.t0 >= T.doneToReadyMs && (!s || s.state !== 'WASHING')) setMachine('ready');
       // Lượt rửa
-      while (s && guard++ < 10) {
-        var st = s.state, age = t - s.t0;
-        if (st === 'CREATING' && age >= T.creatingMs) {
+      while (s && guard++ < 12) {
+        var state = s.state, age = t - s.t0;
+        if (state === 'CREATING' && age >= T.creatingMs) {
           s.visitId = ++seq; s.visitCode = 'WC' + s.visitId;
           s.expiresAt = t + T.qrS * 1000;
           s.payment = intent(s.method);
           setSession('AWAITING_PAYMENT');
-        } else if (st === 'AWAITING_PAYMENT' && s.paid) {
+        } else if (state === 'AWAITING_PAYMENT' && s.paid && t >= (s.paidAt || 0)) {
+          s.paidDone = true;
           setSession('PAID');
-        } else if (st === 'AWAITING_PAYMENT' && t >= s.expiresAt) {
-          closeSession('EXPIRED', 'payment_expired', T.expiredS);
-        } else if (st === 'PAID' && age >= T.paidMs) {
+        } else if (state === 'AWAITING_PAYMENT' && !s.paid && t >= s.expiresAt) {
+          closeSession('EXPIRED', 'payment_timeout', T.expiredS);
+        } else if (state === 'PAID' && age >= T.paidMs) {
           if (m.state === 'ready' && !m.estop) {
-            m.plan = s.plan; m.test = false; setMachine('waiting_position'); setSession('POSITIONING');
+            if (isSelf()) setSession('SELF_READY');   // tự rửa: chờ khách bấm, chưa chạy đồng hồ
+            else { m.plan = s.plan; m.test = false; setMachine('waiting_position'); setSession('POSITIONING'); }
           } else if (age >= T.paidMachineWaitS * 1000) {
             s.errorCode = m.errorCode; closeSession('FAULTED', 'machine_unavailable', T.failS);
           } else break;
-        } else if (st === 'POSITIONING') {
-          if (m.state === 'fault' || m.state === 'estop') { s.errorCode = m.errorCode; closeSession('FAULTED', m.state === 'estop' ? 'estop' : 'machine_error', T.failS); }
+        } else if (state === 'SELF_READY') {
+          if (machineBad()) faultSession();
+          else if (age >= T.selfStartTimeoutS * 1000) closeSession('ABANDONED', 'start_timeout', T.failS);
+          else break;
+        } else if (state === 'POSITIONING') {
+          if (machineBad()) faultSession();
           else if (m.state === 'ready') closeSession('ABANDONED', s.softStop ? 'customer_stopped' : 'plc_returned_ready', T.failS);
           else if (m.state === 'waiting_position') {
             var el = t - m.t0;
@@ -141,47 +376,78 @@
             else if (el >= T.positioningTimeoutS * 1000) { setMachine('ready'); closeSession('ABANDONED', 'positioning_timeout', T.failS); }
             else break;
           } else break;
-        } else if (st === 'WASHING') {
-          if (m.state === 'fault' || m.state === 'estop') { s.errorCode = m.errorCode; closeSession('FAULTED', m.state === 'estop' ? 'estop' : 'machine_error', T.failS); }
+        } else if (state === 'WASHING' && isSelf()) {
+          if (machineBad()) { faultSession(); continue; }
+          // Tạm dừng quá lâu thì tự chạy tiếp, để khoang không bị giữ mãi.
+          var cur = Stage.current(s.stages);
+          if (cur && cur.pausedAt != null && t - cur.pausedAt > T.pauseMaxS * 1000) { Stage.resume(s.stages, cur.sequenceNo, cur.pausedAt + T.pauseMaxS * 1000); log('Tạm dừng quá lâu: tự chạy tiếp'); }
+          var out = Stage.advance(s.stages, t);
+          if (out) finishSelf(out); else break;
+        } else if (state === 'WASHING') {
+          if (machineBad()) faultSession();
           else if (m.state === 'done' || m.state === 'ready') closeSession('COMPLETED', null, T.doneS);
           else break;
         } else if (s.resultUntil && t >= s.resultUntil) {
           s = null;
         } else break;
       }
+      syncFunction();
     }
 
     function sessionJson() {
       if (!s) return null;
-      var t = now();
+      var t = now(), self = isSelf();
       var o = {
-        id: s.id, state: s.state, packageName: s.packageName, amount: s.amount, method: s.method, visitCode: s.visitCode || null,
+        id: s.id, state: s.state, washModel: s.washModel, packageName: s.packageName, amount: s.amount, method: s.method, visitCode: s.visitCode || null,
         steps: s.steps, failReason: s.failReason || null, failMessage: null, errorCode: s.errorCode || 0,
         stateAgeS: Math.floor((t - s.t0) / 1000), stars: s.stars || 0, plateNumber: s.plateNumber || null, hasContact: !!(s.plateNumber || s.phone)
       };
       if (s.state === 'AWAITING_PAYMENT') { o.payment = s.payment; o.expiresInS = Math.max(0, Math.ceil((s.expiresAt - t) / 1000)); }
+      if (s.cashInserted > 0 || s.method === 'cash')
+        o.cash = { inserted: s.cashInserted, received: s.cashInserted, staff: CASH.staff, acceptor: CASH.acceptor, open: gateOpen() };
       if (s.state === 'POSITIONING') {
         var el = t - m.t0, limit = m.noCar ? T.noCarTimeoutS : T.positioningTimeoutS;
         o.position = !m.noCar && el >= T.posForwardMs ? 2 : 1;
         o.positioningLeftS = Math.max(0, Math.ceil(limit - el / 1000));
       }
-      if (s.state === 'WASHING' && m.state === 'washing') { var w = washPos(); o.step = w.step; o.stepName = w.stepName; o.remainingS = w.remainingS; }
+      if (s.state === 'SELF_READY') o.selfStartLeftS = Math.max(0, Math.ceil(T.selfStartTimeoutS - (t - s.t0) / 1000));
+      var currentPos = -1, list;
+      if (self) {
+        list = s.stages;
+        if (s.state === 'WASHING') {
+          var cur = Stage.current(list);
+          if (cur) { o.stage = Stage.view(cur, t); currentPos = list.indexOf(cur); }
+          o.remainingS = Stage.remainingTotalS(list, t);
+        }
+        o.stages = list.map(function (x, i) {
+          var mark = s.state === 'COMPLETED' || Stage.isDone(x) ? 'done' : i === currentPos ? 'current' : 'pending';
+          return { seq: x.sequenceNo, name: x.stageName, seconds: Math.round(x.targetSeconds), mark: mark };
+        });
+      } else {
+        if (s.state === 'WASHING' && m.state === 'washing') { var w = washPos(); o.step = w.step; o.stepName = w.stepName; o.remainingS = w.remainingS; currentPos = w.step - 1; }
+        o.stages = s.plan.map(function (x, i) {
+          var mark = s.state === 'COMPLETED' ? 'done' : currentPos < 0 ? 'pending' : i < currentPos ? 'done' : i === currentPos ? 'current' : 'pending';
+          return { seq: x[2], name: x[0], seconds: x[1], mark: mark };
+        });
+      }
       if (s.resultUntil) o.resultLeftS = Math.max(0, Math.ceil((s.resultUntil - t) / 1000));
+      if (s.state === 'COMPLETED' && s.endedBy) o.endedBy = s.endedBy;
       return o;
     }
+
+    /** Khe nhận tiền chỉ mở khi lượt đang chờ trả bằng tiền mặt. */
+    function gateOpen() { return !!s && s.state === 'AWAITING_PAYMENT' && s.method === 'cash' && CASH.acceptor && !s.paid; }
 
     function snapshotObj() {
       step();
       var br = s ? null : blockReason();
-      var mach = { online: true, state: m.state, errorCode: m.errorCode, step: 0, remainingS: 0, position: 0 };
+      var mach = { online: true, state: m.state, errorCode: m.errorCode, step: 0, remainingS: 0, position: 0, 'function': m.fn };
       if (m.state === 'washing') { var w = washPos(); mach.step = w.step; mach.remainingS = w.remainingS; }
       var o = {
         now: new Date(now()).toISOString(), demo: true, simulator: true, webPreview: true, version: 'web-thu',
-        salesOpen: !s && !br, blockReason: br, stationName: 'Trạm thử Washconnect', hotline: '1900 0000', bayName: 'Làn 1',
-        packages: PACKAGES.map(function (p) {
-          return { id: p.id, name: p.name, price: p.price, durationSeconds: p.durationSeconds, steps: p.steps, options: p.options, sortOrder: p.sortOrder };
-        }),
-        methods: METHODS, machine: mach, backendOnline: true, outbox: 0
+        salesOpen: !s && !br, blockReason: br, stationName: 'Trạm thử Washconnect', hotline: '1900 0000', bayName: 'Khu rửa 1',
+        packages: sellable().map(catalogEntry), models: modelsOn.slice(),
+        methods: METHODS, cash: { staff: CASH.staff, acceptor: CASH.acceptor }, machine: mach, backendOnline: true, outbox: 0
       };
       if (notice) o.notice = notice;
       if (detected && !s) o.detected = { plateNumber: detected.plateNumber, displayPlate: detected.displayPlate, needsConfirmation: false, customerName: detected.customerName };
@@ -192,6 +458,23 @@
 
     function pinOk(pin) { return String(pin) === STAFF_PIN; }
 
+    /** Khách bấm một nút ở công đoạn tự rửa đang chạy. Trả '' nếu được nhận, hoặc mã từ chối (cùng mã với Agent). */
+    function stageOp(op) {
+      step();
+      if (!s || s.state !== 'WASHING' || !isSelf()) return 'STEP_NOT_RUNNING';
+      var cur = Stage.current(s.stages);
+      if (!cur) return 'STEP_NOT_RUNNING';
+      var t = now(), r;
+      if (op === 'done') r = Stage.complete(s.stages, cur.sequenceNo, t, 'customer', false);
+      else if (op === 'pause') r = Stage.pause(s.stages, cur.sequenceNo, t, 'customer');
+      else r = Stage.resume(s.stages, cur.sequenceNo, t);
+      if (r.error) return r.error;
+      log('Khách bấm ' + (op === 'done' ? 'xong' : op === 'pause' ? 'tạm dừng' : 'tiếp tục') + ' ở công đoạn ' + cur.sequenceNo + ' (' + cur.stageName + ')');
+      if (r.outcome) finishSelf(r.outcome);
+      step();
+      return '';
+    }
+
     // ---------- Cầu nối: cùng tên hàm với KioskBridge.java ----------
     var bridge = {
       snapshot: function () { return JSON.stringify(snapshotObj()); },
@@ -199,40 +482,81 @@
         step();
         if (s) return 'session_active';
         var br = blockReason(); if (br) return br;
-        var p = findPkg(packageId); if (!p) return 'no_config';
+        var p = findPkg(packageId); if (!p) return 'Gói không tồn tại';
+        if (METHODS.indexOf(method) < 0) method = 'vietqr';
+        var wf = wfOf(p);
         var codes = []; try { codes = JSON.parse(optionCodesJson || '[]') || []; } catch (e) { codes = []; }
-        codes = codes.filter(function (c) { return OPTIONS.some(function (o) { return o.code === c; }); });
-        var amount = p.price; OPTIONS.forEach(function (o) { if (codes.indexOf(o.code) >= 0) amount += o.price; });
+        codes = codes.filter(function (c) { return p.options.some(function (o) { return o.code === c; }); });
+        var amount = p.price; p.options.forEach(function (o) { if (codes.indexOf(o.code) >= 0) amount += o.price; });
         var pl = normPlate(plate), source = 'manual';
         if (detected) { source = pl && pl === detected.plateNumber ? 'anpr' : (pl ? 'anpr_corrected' : 'manual'); }
         s = {
-          id: 'web-' + now(), state: 'CREATING', t0: now(), packageId: p.id, packageName: p.name, amount: amount,
-          method: METHODS.indexOf(method) >= 0 ? method : 'vietqr', options: codes, plan: planFor(p, codes),
-          plateNumber: pl, phone: normPhone(phone), plateSource: source, paid: false
+          id: 'web-' + now(), state: 'CREATING', t0: now(), packageId: p.id, packageName: p.name, amount: amount, washModel: wf.washModel,
+          workflowCode: wf.code, method: method, options: codes, plateNumber: pl, phone: normPhone(phone), plateSource: source,
+          paid: false, cashInserted: 0
         };
-        s.steps = s.plan.map(function (x) { return x[0]; });
+        if (wf.washModel === SELF) {
+          // Bản chụp quy trình của lượt: đổi cấu hình sau đó không ảnh hưởng lượt đang chạy.
+          s.stages = wf.stages.map(function (x) { var c = {}, key; for (key in x) c[key] = x[key]; c.status = 'pending'; return c; });
+          s.steps = s.stages.map(function (x) { return x.stageName; });
+        } else {
+          s.plan = planFor(p, codes);
+          s.steps = s.plan.map(function (x) { return x[0]; });
+        }
         detected = null; // một lần nhận diện chỉ dùng cho một lượt
-        log('Khách chọn gói ' + p.name + ', ' + amount + ' đ, biển số ' + (pl || 'không nhập') + ' (' + source + ')');
+        log('Khách chọn gói ' + p.name + ' (' + (wf.washModel === SELF ? 'tự rửa' : 'rửa tự động') + ', quy trình ' + wf.code + '), ' + amount + ' đ, biển số ' + (pl || 'không nhập') + ' (' + source + ')');
         return '';
       },
       cancel: function () { step(); if (s && s.state === 'AWAITING_PAYMENT' && !s.paid) closeSession('CANCELLED', 'customer_cancelled', T.cancelledS); },
       changeMethod: function (method) {
         step();
-        if (s && s.state === 'AWAITING_PAYMENT' && !s.paid && METHODS.indexOf(method) >= 0 && method !== s.method) { s.method = method; s.payment = intent(method); log('Đổi cách trả tiền: ' + method); }
+        if (!s || s.state !== 'AWAITING_PAYMENT' || s.paid || METHODS.indexOf(method) < 0 || method === s.method) return;
+        if (s.cashInserted > 0) { say('Máy đã nhận tiền giấy nên không đổi cách trả được'); return; }
+        s.method = method; s.payment = intent(method); log('Đổi cách trả tiền: ' + method);
       },
       softStop: function () {
         step();
-        if (!s) return;
+        if (!s || isSelf()) return;
         if (s.state === 'WASHING' && m.state === 'washing') { s.softStop = true; setMachine('done'); log('Khách yêu cầu dừng, máy kết thúc sớm'); }
         else if (s.state === 'POSITIONING' && m.state === 'waiting_position') { s.softStop = true; setMachine('ready'); }
         step();
       },
+      // ----- Tự rửa -----
+      selfStart: function () {
+        step();
+        if (!s || s.state !== 'SELF_READY') return;
+        setSession('WASHING');
+        Stage.startSession(s.stages, now());
+        log('Khách bấm BẮT ĐẦU RỬA');
+        step();
+      },
+      stageDone: function () { return stageOp('done'); },
+      stagePause: function () { return stageOp('pause'); },
+      stageResume: function () { return stageOp('resume'); },
       dismiss: function () { step(); if (s && s.resultUntil) s = null; },
       rate: function (n) { step(); n = parseInt(n, 10); if (s && s.state === 'COMPLETED' && n >= 1 && n <= 5) { s.stars = n; log('Khách đánh giá ' + n + ' sao'); } },
+      /** GIẢ LẬP máy chủ báo đã trả: tiền chuyển khoản/ví về, hoặc (với tiền mặt) nhân viên bấm "Đã thu" trên WashConnect. */
       demoPay: function () {
         step();
-        if (!s || s.state !== 'AWAITING_PAYMENT') return false;
-        s.paid = true; log('GIẢ LẬP: máy chủ báo tiền đã về cho ' + s.visitCode);
+        if (!s || s.state !== 'AWAITING_PAYMENT' || s.paid) return false;
+        s.paid = true; s.paidAt = now();
+        log(s.method === 'cash' ? 'GIẢ LẬP: nhân viên bấm Đã thu cho ' + s.visitCode : 'GIẢ LẬP: máy chủ báo tiền đã về cho ' + s.visitCode);
+        step();
+        return true;
+      },
+      /** GIẢ LẬP khách đút một tờ tiền vào máy nhận tiền. Trả false nếu khe đang khóa (máy trả lại tờ tiền). */
+      demoCash: function (amount) {
+        step();
+        amount = parseInt(amount, 10);
+        if (!(amount > 0) || !gateOpen()) return false;
+        s.cashInserted += amount;
+        s.payment = intent('cash');
+        log('GIẢ LẬP: máy nhận tiền +' + amount + ' đ, tổng ' + s.cashInserted + ' đ cho ' + s.visitCode);
+        if (s.cashInserted >= s.amount) {
+          // Kiosk chỉ báo số tiền về máy chủ; máy chủ cộng đủ rồi mới báo đã trả (ở đây giả lập trễ một chút).
+          s.paid = true; s.paidAt = now() + T.cashConfirmMs;
+          if (s.cashInserted > s.amount) log('Tiền thừa ' + (s.cashInserted - s.amount) + ' đ: máy chủ ghi có cho khách');
+        }
         step();
         return true;
       },
@@ -256,9 +580,11 @@
           case 'resume': paused = false; log('Nhân viên mở bán lại'); return '';
           case 'reload': say('Đã tải lại giá và gói'); return '';
           case 'reset': return test.reset() || '';
+          case 'end_session': return test.staffEndSession();
           case 'test':
             if (s || m.state !== 'ready' || m.estop) return 'Máy đang bận hoặc đang có lượt rửa';
-            var p = PACKAGES[Math.max(1, Math.min(4, parseInt(arg, 10) || 1)) - 1];
+            var autos = PACKAGES.filter(function (x) { return wfOf(x).washModel === AUTO; });
+            var p = autos[Math.max(1, Math.min(autos.length, parseInt(arg, 10) || 1)) - 1];
             m.plan = planFor(p, []); m.test = true; setMachine('washing'); log('Chạy thử chương trình ' + arg); return '';
           case 'sim_anpr': test.detectPlate(); return '';
           case 'sim_fault': test.fault(); return '';
@@ -282,15 +608,67 @@
         return '';
       },
       pay: function () { return bridge.demoPay('') ? '' : 'Chưa có mã QR nào đang chờ trả tiền. Hãy chọn gói và bấm Thanh toán trước.'; },
+      /** Khách đút một tờ tiền giấy. Chỉ được khi màn hình đang chờ trả bằng tiền mặt. */
+      insertNote: function (amount) {
+        step();
+        if (bridge.demoCash(amount)) return '';
+        if (!s) { strayCash += amount; log('GIẢ LẬP: tiền giấy ' + amount + ' đ vào khi không có lượt nào, báo về máy chủ để đối soát'); return 'Khe nhận tiền đang khóa vì không có lượt nào chờ trả. Ngoài đời máy sẽ trả lại tờ tiền.'; }
+        return 'Khe nhận tiền đang khóa. Hãy chọn "Tiền mặt" ở màn hình trả tiền trước.';
+      },
       expireQr: function () {
         step();
-        if (!s || s.state !== 'AWAITING_PAYMENT') return 'Chưa có mã QR nào đang chờ trả tiền.';
+        if (!s || s.state !== 'AWAITING_PAYMENT') return 'Chưa có lượt nào đang chờ trả tiền.';
         s.expiresAt = now(); step(); return '';
       },
       skipWash: function () {
         step();
-        if (m.state !== 'washing') return 'Máy chưa ở bước rửa.';
+        if (m.state !== 'washing') return 'Máy rửa tự động chưa ở bước rửa.';
         m.t0 = now() - (planTotal(m.plan) - 4) / T.washSpeed * 1000; return '';
+      },
+      // ----- Tự rửa -----
+      /** Tua đồng hồ của công đoạn đang chạy tới còn 3 giây. */
+      skipStage: function () {
+        step();
+        var cur = s && s.state === 'WASHING' && isSelf() ? Stage.current(s.stages) : null;
+        if (!cur) return 'Chưa có công đoạn tự rửa nào đang chạy.';
+        if (cur.status !== 'running') return 'Công đoạn đang tạm dừng. Bấm Tiếp tục trước.';
+        var left = Stage.remainingMs(cur, now());
+        if (left > 3000) cur.startedAt -= left - 3000;
+        log('GIẢ LẬP: tua công đoạn ' + cur.sequenceNo + ' tới 3 giây cuối');
+        return '';
+      },
+      /** Khách đã trả tiền nhưng không bấm Bắt đầu: cho hết thời gian chờ ngay. */
+      expireStart: function () {
+        step();
+        if (!s || s.state !== 'SELF_READY') return 'Chưa có lượt tự rửa nào đang chờ khách bấm Bắt đầu.';
+        s.t0 = now() - T.selfStartTimeoutS * 1000; step(); return '';
+      },
+      /** Nhân viên xác nhận xong công đoạn đang chạy trên màn hình giám sát của WashConnect. */
+      staffCompleteStage: function () {
+        step();
+        var cur = s && s.state === 'WASHING' && isSelf() ? Stage.current(s.stages) : null;
+        if (!cur) return 'Chưa có công đoạn tự rửa nào đang chạy.';
+        var r = Stage.complete(s.stages, cur.sequenceNo, now(), 'staff', false);
+        log('GIẢ LẬP: nhân viên xác nhận xong công đoạn ' + cur.sequenceNo + ' trên WashConnect');
+        if (r.outcome) finishSelf(r.outcome);
+        step(); return '';
+      },
+      /** Nhân viên gia hạn công đoạn đang chạy thêm 30 giây trên WashConnect. */
+      staffExtendStage: function () {
+        step();
+        var cur = s && s.state === 'WASHING' && isSelf() ? Stage.current(s.stages) : null;
+        if (!cur) return 'Chưa có công đoạn tự rửa nào đang chạy.';
+        cur.extendedSeconds = (cur.extendedSeconds || 0) + 30;
+        log('GIẢ LẬP: nhân viên gia hạn công đoạn ' + cur.sequenceNo + ' thêm 30 giây'); return '';
+      },
+      /** Nhân viên kết thúc lượt tự rửa đang kẹt tại kiosk (menu nhân viên). */
+      staffEndSession: function () {
+        step();
+        if (!s || !isSelf() || (s.state !== 'WASHING' && s.state !== 'SELF_READY')) return 'Không có lượt tự rửa nào đang chạy';
+        if (s.state === 'SELF_READY') closeSession('ABANDONED', 'staff_ended', T.failS);
+        else { Stage.finishAll(s.stages, now(), 'staff'); s.endedBy = 'staff'; closeSession('COMPLETED', null, T.doneS); }
+        log('Nhân viên kết thúc lượt tự rửa');
+        step(); return '';
       },
       fault: function () {
         step();
@@ -311,9 +689,19 @@
         m.errorCode = 0; setMachine('ready'); log('Nhân viên xóa lỗi máy'); return '';
       },
       setPaused: function (on) { paused = !!on; return ''; },
+      /** Trạm bán hình thức nào: 'both', 'self' hoặc 'auto'. Một hình thức thì kiosk bỏ qua bước chọn hình thức. */
+      setModels: function (which) {
+        step();
+        if (s) return 'Đang có lượt rửa. Chờ lượt này xong rồi đổi.';
+        modelsOn = which === 'self' ? [SELF] : which === 'auto' ? [AUTO] : [SELF, AUTO];
+        log('GIẢ LẬP: trạm bán ' + (which === 'self' ? 'chỉ Tự rửa' : which === 'auto' ? 'chỉ Rửa tự động' : 'cả hai hình thức'));
+        return '';
+      },
       info: function () {
         step();
-        return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null };
+        return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null,
+          washModel: s ? s.washModel : null, method: s ? s.method : null, cashInserted: s ? s.cashInserted : 0, gateOpen: gateOpen(),
+          'function': m.fn, functionLog: fnLog.slice(), strayCash: strayCash, models: modelsOn.slice() };
       }
     };
 
@@ -322,7 +710,7 @@
   }
 
   // ---------- Chạy trong Node (kiểm thử) ----------
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { createSim: createSim, DEMO_QR_PREFIX: DEMO_QR_PREFIX, STAFF_PIN: STAFF_PIN }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { createSim: createSim, DEMO_QR_PREFIX: DEMO_QR_PREFIX, STAFF_PIN: STAFF_PIN, Stage: Stage }; return; }
 
   // ---------- Chạy trong trình duyệt ----------
   if (!root || !root.document) return;
@@ -335,8 +723,9 @@
 
   var MACHINE = { ready: 'sẵn sàng', waiting_position: 'chờ xe vào vị trí', washing: 'đang rửa', done: 'vừa rửa xong', fault: 'đang báo lỗi', estop: 'đang dừng khẩn' };
   var SESSION = {
-    CREATING: 'đang tạo mã thanh toán', AWAITING_PAYMENT: 'đang chờ trả tiền', PAID: 'đã trả tiền', POSITIONING: 'xe đang vào vị trí', WASHING: 'đang rửa',
-    COMPLETED: 'rửa xong', FAULTED: 'máy lỗi sau khi đã trả tiền', ABANDONED: 'xe không vào vị trí', EXPIRED: 'mã QR hết hạn', CANCELLED: 'khách đã hủy'
+    CREATING: 'đang tạo lượt', AWAITING_PAYMENT: 'đang chờ trả tiền', PAID: 'đã trả tiền', SELF_READY: 'đã trả tiền, chờ khách bấm Bắt đầu',
+    POSITIONING: 'xe đang vào vị trí', WASHING: 'đang rửa', COMPLETED: 'rửa xong', FAULTED: 'máy lỗi sau khi đã trả tiền',
+    ABANDONED: 'đã trả tiền nhưng không rửa', EXPIRED: 'hết hạn trả tiền', CANCELLED: 'khách đã hủy'
   };
   function h(text) { return String(text).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
@@ -350,28 +739,44 @@
     panel.id = 'simPanel'; panel.className = 'overlay hidden';
     doc.body.appendChild(panel);
     var msg = '';
+    // Việc làm được và thấy ngay trên màn hình kiosk thì đóng bảng lại cho dễ nhìn.
+    var CLOSE_AFTER = { detectPlate: 1, pay: 1, note20: 1, note50: 1, expireQr: 1, skipWash: 1, skipStage: 1, expireStart: 1, staffCompleteStage: 1, staffExtendStage: 1, fault: 1, estopOn: 1 };
 
     function draw() {
       var i = sim.test.info();
+      var self = i.washModel === 'SELF_WASH';
+      var which = i.models.length > 1 ? 'both' : i.models[0] === 'SELF_WASH' ? 'self' : 'auto';
+      function modelBtn(id, label) { return '<button class="' + (which === id ? 'ok' : 'quiet') + '" data-t="models_' + id + '">' + (which === id ? '✓ ' : '') + label + '</button>'; }
       panel.innerHTML = '<div class="sheet"><h2>Tình huống thử</h2>' +
         '<p class="hint">Đây là bản thử trên web: máy chủ và máy rửa đều là giả lập, không thu tiền thật. Các nút dưới đây đóng vai những việc xảy ra ngoài đời để bạn xem kiosk phản ứng thế nào.</p>' +
-        '<p>Máy rửa: <span class="tag ' + (i.machine === 'fault' || i.machine === 'estop' ? 'bad' : 'ok') + '">' + h(MACHINE[i.machine] || i.machine) + '</span> · Lượt hiện tại: <span class="tag">' + h(i.session ? (SESSION[i.session] || i.session) : 'chưa có') + '</span>' +
+        '<p>Máy rửa: <span class="tag ' + (i.machine === 'fault' || i.machine === 'estop' ? 'bad' : 'ok') + '">' + h(MACHINE[i.machine] || i.machine) + '</span>' +
+        (i['function'] ? ' · Thiết bị đang bật: <span class="tag">' + h(i['function']) + '</span>' : '') +
+        ' · Lượt hiện tại: <span class="tag">' + h(i.session ? (self ? 'Tự rửa, ' : '') + (SESSION[i.session] || i.session) : 'chưa có') + '</span>' +
         (i.paused ? ' · <span class="tag bad">đang tạm ngưng bán</span>' : '') + '</p>' +
         '<div class="err" id="simMsg">' + h(msg) + '</div>' +
         '<h3>Khách và tiền</h3><div class="grid">' +
         '<button data-t="detectPlate">Camera đọc được biển số 51K-123.45</button>' +
-        '<button class="ok" data-t="pay">Tiền đã về</button>' +
-        '<button class="quiet" data-t="expireQr">Mã QR hết hạn ngay</button>' +
-        '<button class="quiet" data-t="skipWash">Tua nhanh tới cuối chu trình rửa</button></div>' +
+        '<button class="ok" data-t="pay">Tiền đã về (chuyển khoản, ví, hoặc nhân viên bấm Đã thu)</button>' +
+        '<button data-t="note20">Khách đút tờ 20.000 đ</button>' +
+        '<button data-t="note50">Khách đút tờ 50.000 đ</button>' +
+        '<button class="quiet" data-t="expireQr">Hết hạn trả tiền ngay</button></div>' +
+        '<h3>Tự rửa</h3><div class="grid">' +
+        '<button class="quiet" data-t="skipStage">Tua công đoạn đang chạy tới 3 giây cuối</button>' +
+        '<button class="quiet" data-t="expireStart">Khách không bấm Bắt đầu (hết thời gian chờ)</button>' +
+        '<button data-t="staffCompleteStage">Nhân viên xác nhận xong công đoạn trên WashConnect</button>' +
+        '<button data-t="staffExtendStage">Nhân viên gia hạn công đoạn thêm 30 giây</button></div>' +
+        '<h3>Rửa tự động</h3><div class="grid">' +
+        '<button class="quiet" data-t="skipWash">Tua nhanh tới cuối chu trình rửa</button>' +
+        (i.noCar ? '<button data-t="noCarOff">Cho xe vào vị trí bình thường</button>' : '<button class="quiet" data-t="noCarOn">Xe không vào vị trí (chờ 20 giây thay vì 5 phút)</button>') + '</div>' +
         '<h3>Sự cố</h3><div class="grid">' +
         '<button class="bad" data-t="fault">Máy báo lỗi</button>' +
         (i.estop ? '<button data-t="estopOff">Nhả nút dừng khẩn</button>' : '<button class="bad" data-t="estopOn">Bấm nút dừng khẩn</button>') +
-        (i.noCar ? '<button data-t="noCarOff">Cho xe vào vị trí bình thường</button>' : '<button class="quiet" data-t="noCarOn">Xe không vào vị trí (chờ 20 giây thay vì 5 phút)</button>') +
         '<button class="quiet" data-t="reset">Xóa lỗi máy</button></div>' +
+        '<h3>Trạm bán hình thức nào</h3><div class="grid">' + modelBtn('both', 'Cả Tự rửa và Rửa tự động') + modelBtn('self', 'Chỉ Tự rửa') + modelBtn('auto', 'Chỉ Rửa tự động') + '</div>' +
         '<h3>Nhân viên</h3><div class="grid">' +
         '<button class="quiet" data-t="staff">Mở menu nhân viên (PIN ' + STAFF_PIN + ')</button>' +
         '<button class="ok" data-t="close">Đóng</button></div>' +
-        '<p class="hint">Đường đi bình thường: Chạm để bắt đầu, chọn gói, bấm Thanh toán, rồi bấm nút đỏ "THỬ: giả lập tiền về" ngay trên màn hình trả tiền.</p></div>';
+        '<p class="hint">Đường đi bình thường: Chạm để bắt đầu, chọn Tự rửa hoặc Rửa tự động, chọn gói, bấm Thanh toán, rồi bấm nút đỏ "THỬ" ngay trên màn hình trả tiền. Với Tự rửa, bấm BẮT ĐẦU RỬA và làm theo từng bước.</p></div>';
     }
     function open() { msg = ''; draw(); panel.classList.remove('hidden'); }
     function close() { panel.classList.add('hidden'); panel.innerHTML = ''; }
@@ -382,10 +787,11 @@
       if (t === 'close') return close();
       if (t === 'staff') { close(); if (root.KioskUI) root.KioskUI.openStaff(); return; }
       var r = t === 'estopOn' ? sim.test.estop(true) : t === 'estopOff' ? sim.test.estop(false)
-        : t === 'noCarOn' ? sim.test.noCar(true) : t === 'noCarOff' ? sim.test.noCar(false) : sim.test[t]();
+        : t === 'noCarOn' ? sim.test.noCar(true) : t === 'noCarOff' ? sim.test.noCar(false)
+        : t === 'note20' ? sim.test.insertNote(20000) : t === 'note50' ? sim.test.insertNote(50000)
+        : t.indexOf('models_') === 0 ? sim.test.setModels(t.slice(7)) : sim.test[t]();
       if (root.KioskUI) root.KioskUI.refresh();
-      // Việc làm được và thấy ngay trên màn hình kiosk thì đóng bảng lại cho dễ nhìn.
-      if (!r && (t === 'detectPlate' || t === 'pay' || t === 'expireQr' || t === 'skipWash' || t === 'fault' || t === 'estopOn')) return close();
+      if (!r && CLOSE_AFTER[t]) return close();
       msg = r || (t === 'estopOff' ? 'Đã nhả nút. Bấm "Xóa lỗi máy" để máy sẵn sàng trở lại.' : 'Đã làm.'); draw();
     });
   }

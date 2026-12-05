@@ -1,47 +1,111 @@
-# Quy trình dịch vụ rửa xe tự động (có ANPR)
+# Quy trình dịch vụ rửa xe: Tự rửa và Rửa tự động (có ANPR)
 
-Khách ngồi trong xe suốt quá trình. Không có nhân viên bắt buộc. "Rửa xong là xong": không kiểm tra chất lượng, không bàn giao.
+Trạm có hai hình thức rửa. Khách chọn ngay trên màn hình kiosk:
+
+- **Rửa tự động:** khách ngồi trong xe, máy tự rửa. Máy báo xong là lượt đóng.
+- **Tự rửa:** khách tự xịt nước, xịt xà phòng và chà rửa theo từng công đoạn có đồng hồ đếm ngược. Kiosk bật, tắt nước và xà phòng đúng giờ.
+
+Không có nhân viên bắt buộc. "Rửa xong là xong": không kiểm tra chất lượng, không bàn giao.
+
+Mọi nội dung bán hàng (gói, giá, quy trình, tên công đoạn, số giây của từng công đoạn, cách trả tiền) do **WashConnect** cấu hình và kiosk tự đồng bộ về. Kiosk không viết cứng tên công đoạn hay thời gian nào.
 
 ## Bố trí tại trạm
 
 ```
- [Camera biển số VÀO] -> [Màn hình kiosk ở lối vào, tầm với tay tài xế] -> [Khoang rửa + máy rửa] -> [Lối ra] (camera RA, nếu có)
+ [Camera biển số VÀO] -> [Màn hình kiosk, tầm với tay tài xế] -> [Khu vực rửa: khoang tự rửa hoặc buồng rửa tự động] -> [Lối ra] (camera RA, nếu có)
 ```
 
-## Các bước
+Mỗi kiosk phục vụ một khu vực rửa. Khu vực đó được WashConnect khai báo là Tự rửa, Rửa tự động, hoặc cả hai. Kiosk chỉ hỏi "Tự rửa hay Rửa tự động" khi cấu hình có gói của cả hai hình thức.
+
+## Phần chung: từ lúc xe đến tới lúc trả tiền
 
 | # | Bước | Ai làm | Hệ thống làm gì | Lượt rửa trên WashConnect |
 | --- | --- | --- | --- | --- |
-| 1 | Xe đến, **nhận diện biển số** | Camera | Camera đọc biển số, gửi về máy chủ. Máy chủ tìm xe và khách quen. Kiosk hỏi máy chủ 3 giây một lần và hiện "Xin chào" kèm biển số | chưa có |
-| 2 | **Chọn dịch vụ** | Khách | Chọn 1 gói và tùy chọn thêm. Giá lấy từ máy chủ | chưa có |
-| 3 | **Xác nhận biển số**, số điện thoại | Khách | Biển số camera đọc được điền sẵn, khách sửa được hoặc bỏ qua. Không có camera thì khách tự nhập hoặc bỏ qua | chưa có |
-| 4 | **Trả tiền** | Khách | Kiosk tạo lượt, hiện mã QR (VietQR, MoMo, ZaloPay, VNPay). Chỉ đi tiếp khi **máy chủ** báo tiền đã về | `waiting`, chưa trả rồi đã trả |
-| 5 | **Xe vào khu vực rửa** | Khách | Kiosk ra lệnh "chạy chương trình N". Màn hình báo Tiến, Dừng, Lùi theo cảm biến của máy | `waiting` (đã trả) |
-| 6 | **Chu trình rửa** | Máy | Kiosk hiện bước đang chạy và thời gian còn lại | `washing` |
-| 7 | **Xe ra** | Khách | Máy báo xong là lượt đóng. Camera ra (nếu có) ghi giờ xe rời thật. Kiosk chỉ bán lượt mới khi máy báo sẵn sàng | `exited` (completed) |
-| 8 | **Không kiểm tra**, đánh giá | Khách | Màn hình mời đánh giá 1 đến 5 sao, hiện hotline. Không có khâu trả xe | giữ `exited`, thêm số sao |
+| 1 | Xe đến, **nhận diện biển số** | Camera | Camera đọc biển số, gửi về máy chủ. Kiosk hỏi máy chủ 3 giây một lần và hiện "Xin chào" kèm biển số | chưa có |
+| 2 | **Chọn hình thức rửa** | Khách | Tự rửa hoặc Rửa tự động. Bỏ qua bước này nếu khu vực chỉ có một hình thức | chưa có |
+| 3 | **Chọn gói** | Khách | Chỉ hiện các gói của hình thức đã chọn, kèm danh sách công đoạn và thời gian lấy từ quy trình của gói | chưa có |
+| 4 | **Xác nhận biển số**, số điện thoại | Khách | Biển số camera đọc được điền sẵn, khách sửa được hoặc bỏ qua | chưa có |
+| 5 | **Trả tiền** | Khách | Kiosk tạo lượt. Khách quét mã QR (VietQR, MoMo, ZaloPay, VNPay) hoặc trả **tiền mặt**. Chỉ đi tiếp khi **máy chủ** báo đã trả | `waiting`, chưa trả rồi đã trả |
+
+Khi tạo lượt, máy chủ **chụp lại quy trình** của gói (các công đoạn và số giây đã tính theo Hệ thống, Đối tác, Trạm). Lượt đang chạy giữ bản chụp đó, đổi cấu hình sau không ảnh hưởng.
+
+### Tiền mặt (bật trong cấu hình của WashConnect)
+
+| Cách | Khách làm gì | Ai xác nhận |
+| --- | --- | --- |
+| Đưa cho nhân viên | Chọn "Tiền mặt", đưa tiền cho nhân viên | Nhân viên bấm "Đã thu" trên ứng dụng WashConnect. Máy chủ báo đã trả, kiosk tự chuyển màn hình |
+| Máy nhận tiền giấy (nếu trạm có lắp) | Đưa từng tờ tiền vào máy | Kiosk báo từng tờ về máy chủ (`cash.inserted`). Máy chủ cộng dồn, đủ tiền thì báo đã trả. Máy không thối tiền: phần thừa máy chủ ghi có cho khách |
+
+Kiosk không bao giờ tự coi là đã trả, kể cả khi đã đếm đủ tiền giấy.
+
+## Nhánh A: Rửa tự động
+
+| # | Bước | Ai làm | Hệ thống làm gì | Lượt rửa |
+| --- | --- | --- | --- | --- |
+| A1 | **Xe vào buồng rửa** | Khách | Kiosk gửi cho máy danh sách công đoạn kèm số giây của từng công đoạn (lấy từ quy trình), rồi ra lệnh chạy. Màn hình báo Tiến, Dừng, Lùi theo cảm biến của máy | `washing` (công đoạn "Đưa xe vào vị trí") |
+| A2 | **Chu trình rửa** | Máy | Máy chạy lần lượt các công đoạn, ví dụ Xịt nước, Xịt xà phòng, Chổi quay, Xịt nước lần cuối. Kiosk hiện công đoạn đang chạy và thời gian còn lại, báo máy chủ mỗi khi máy sang công đoạn mới | `washing` |
+| A3 | **Máy báo xong, xe ra** | Máy, khách | **Máy báo xong là lượt đóng.** Không có bước nhân viên xác nhận xe ra. Camera ra (nếu có) chỉ ghi giờ xe rời | `exited` (completed) |
+| A4 | Đánh giá | Khách | Mời đánh giá 1 đến 5 sao, hiện hotline | giữ `exited`, thêm số sao |
+
+## Nhánh B: Tự rửa
+
+Sau khi máy chủ báo đã trả, kiosk mời khách đưa xe vào khoang và bấm **BẮT ĐẦU RỬA**. Đồng hồ chỉ chạy từ lúc khách bấm. Quá 5 phút không bấm thì lượt bị bỏ dở và máy chủ ghi credit cho khách.
+
+Quy trình mẫu (tên và số giây là cấu hình, đổi được trên WashConnect):
+
+| # | Công đoạn | Loại | Kiosk làm gì | Kết thúc khi |
+| --- | --- | --- | --- | --- |
+| B1 | Xịt nước, 30 giây | Theo giờ, có thiết bị | Bật nước, đếm ngược | Hết giờ thì tự tắt nước và sang B2. Khách bấm "Sang bước tiếp" được sau thời gian tối thiểu |
+| B2 | Xịt xà phòng, 20 giây | Theo giờ, có thiết bị | Bật xà phòng, đếm ngược | Hết giờ thì tự tắt và sang B3 |
+| B3 | Tự lấy cọ chà rửa, 60 giây | Thủ công | Không bật gì. Đồng hồ chỉ để nhắc | Khách bấm "Chà xong". Quá giờ thêm 5 phút mà không bấm thì tự sang B4 |
+| B4 | Xịt nước lần cuối, 30 giây | Theo giờ, có thiết bị | Bật nước, đếm ngược | Hết giờ thì tự tắt và sang B5 |
+| B5 | Xác nhận hoàn thành | Thủ công | Hỏi khách đã rửa xong chưa | Khách bấm "Đã rửa xong". Quá 2 phút không bấm thì tự đóng lượt |
+| B6 | Xe ra, đánh giá | Khách | Mời đánh giá 1 đến 5 sao | Lượt `exited` (completed) |
+
+Ở công đoạn cho phép, khách bấm **Tạm dừng** được: nước hoặc xà phòng tắt, đồng hồ đứng lại, bấm **Tiếp tục** thì chạy tiếp phần thời gian còn lại.
+
+### Bốn loại công đoạn (trường `controlType` của cấu hình)
+
+| Loại | Ý nghĩa | Ai kết thúc công đoạn |
+| --- | --- | --- |
+| `TIMER` | Chỉ đếm giờ, không bật thiết bị | Hết giờ |
+| `TIMER_DEVICE` | Bật một chức năng (trường `deviceFunction`, ví dụ `WATER`, `FOAM`) trong đúng số giây | Hết giờ |
+| `MANUAL` | Khách tự làm, đồng hồ chỉ để nhắc | Khách bấm, hoặc nhân viên xác nhận trên WashConnect |
+| `DEVICE` | Máy tự làm (ví dụ chổi quay, đưa xe vào vị trí) | Chỉ tín hiệu của máy. Khách không bấm xong được |
+
+### Ai giữ đồng hồ
+
+- **Kiosk chạy, máy chủ ghi.** Kiosk tự đếm giờ từng công đoạn và tự tắt nước, xà phòng đúng giờ, kể cả khi mất mạng. Mỗi lần bắt đầu, kết thúc, tạm dừng, tiếp tục, kiosk gửi sự kiện kèm đúng thời điểm. Mất mạng thì gửi bù.
+- Máy chủ dùng cùng công thức để ghi lại và hiện cho màn hình giám sát. Máy chủ không tự kết thúc hay báo lỗi một lượt khi kiosk đang im lặng.
+- Nhân viên xác nhận hoặc bỏ qua một công đoạn trên WashConnect thì kiosk làm theo sau vài giây.
 
 ## Nhánh ngoại lệ
 
 | Tình huống | Kiosk làm gì | Tiền của khách |
 | --- | --- | --- |
-| Camera không đọc được, hoặc trạm chưa có camera | Bỏ qua bước 1, khách nhập tay ở bước 3 | không liên quan |
-| Camera đọc sai | Khách sửa ở bước 3, máy chủ ghi nhận biển số đúng | không liên quan |
-| Hết 4 phút chưa trả | Hủy lượt, về màn hình chính | Tiền về trễ: máy chủ ghi credit |
+| Camera không đọc được, hoặc trạm chưa có camera | Bỏ qua bước 1, khách nhập tay ở bước 4 | không liên quan |
+| Camera đọc sai | Khách sửa ở bước 4, máy chủ ghi nhận biển số đúng | không liên quan |
+| Hết hạn mà chưa trả | Hủy lượt, về màn hình chính | Tiền chuyển khoản về trễ: máy chủ ghi credit |
+| Hủy hoặc hết hạn khi đã đút một phần tiền giấy | Báo rõ số tiền máy đã nhận và mã lượt | Máy chủ ghi credit đúng số tiền đã nhận |
 | Khách bấm Hủy đúng lúc tiền về | Máy chủ từ chối hủy, kiosk tiếp tục cho rửa | Đã trả, được rửa |
 | Đã trả, máy không nhận lệnh | Xin lỗi, hiện mã lượt và hotline | Máy chủ ghi credit theo SĐT/biển số |
-| Đã trả, 5 phút xe không vào vị trí | Hủy chờ, báo "lượt chưa thực hiện" | Máy chủ ghi credit |
-| Máy lỗi hoặc dừng khẩn cấp khi đang rửa | Xin lỗi, ngừng bán tới khi nhân viên xóa lỗi | Máy chủ ghi credit |
-| Mất Internet | Lượt đang rửa vẫn chạy tiếp. Ngừng bán lượt mới | Không thu tiền khi không xác nhận được |
-| Mất điện giữa chừng | Bật lại, kiosk đọc phiên dở và hỏi máy rửa để xử lý tiếp | Không mất |
+| Rửa tự động: đã trả, 5 phút xe không vào vị trí | Hủy chờ, báo "lượt chưa thực hiện" | Máy chủ ghi credit |
+| Tự rửa: đã trả, 5 phút không bấm Bắt đầu | Báo "lượt chưa thực hiện" | Máy chủ ghi credit |
+| Tự rửa: khách bỏ đi giữa chừng | Công đoạn theo giờ tự chạy hết. Công đoạn thủ công quá giới hạn thì tự sang bước sau, tới hết quy trình thì đóng lượt | Đã dùng dịch vụ |
+| Máy lỗi hoặc dừng khẩn cấp khi đang rửa | Tắt mọi chức năng, xin lỗi, ngừng bán tới khi nhân viên xóa lỗi | Máy chủ ghi credit |
+| Tự rửa: mất kết nối với bộ điều khiển nước, xà phòng quá 20 giây | Dừng lượt, xin lỗi | Máy chủ ghi credit |
+| Mất Internet | Lượt đang rửa vẫn chạy tiếp và đếm giờ đúng. Ngừng bán lượt mới | Không thu tiền khi không xác nhận được |
+| Mất điện giữa lúc rửa tự động | Bật lại, kiosk đọc phiên dở và hỏi máy rửa để xử lý tiếp | Không mất |
+| Mất điện giữa lúc tự rửa | Bật lại: tắt hết chức năng. Gián đoạn dưới 30 giây thì chạy tiếp theo mốc đã lưu, lâu hơn thì dừng lượt | Dừng lượt thì máy chủ ghi credit |
 
 ## Vòng đời một phiên trên kiosk
 
 ```
-CREATING -> AWAITING_PAYMENT -> PAID -> POSITIONING -> WASHING -> COMPLETED
-                 |  |             |          |            |
-                 |  +-> CANCELLED |          +-> ABANDONED +-> FAULTED
-                 +-> EXPIRED      +-> FAULTED
+Rửa tự động:  CREATING -> AWAITING_PAYMENT -> PAID -> POSITIONING -> WASHING -> COMPLETED
+Tự rửa:       CREATING -> AWAITING_PAYMENT -> PAID -> SELF_READY  -> WASHING -> COMPLETED
+                               |  |             |          |            |
+                               |  +-> CANCELLED |          +-> ABANDONED +-> FAULTED
+                               +-> EXPIRED      +-> FAULTED
 ```
 
 ## Dữ liệu cá nhân

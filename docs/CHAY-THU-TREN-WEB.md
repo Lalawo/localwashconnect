@@ -9,16 +9,31 @@ Dành cho người không lập trình. Bản thử trên web cho bạn bấm th
 | --- | --- | --- |
 | Giao diện | Giống hệt, dùng chung một bộ file | Giống hệt |
 | Máy chủ WashConnect | **Giả lập** ngay trong trình duyệt | Thật |
-| Tiền | **Không thu tiền.** Mã QR chỉ là chữ mẫu, quét không ra lệnh trả tiền | Thật, chỉ đi tiếp khi máy chủ báo tiền về |
-| Máy rửa | **Giả lập**, chạy nhanh gấp 5 lần | Thật, qua Modbus TCP |
+| Tiền | **Không thu tiền.** Mã QR chỉ là chữ mẫu, quét không ra lệnh trả tiền. Tiền mặt chỉ là nút bấm | Thật, chỉ đi tiếp khi máy chủ báo tiền về |
+| Gói, quy trình, số giây từng công đoạn | Cấu hình mẫu cố định | Lấy từ WashConnect |
+| Máy rửa tự động | **Giả lập**, chạy nhanh gấp 5 lần | Thật, qua Modbus TCP |
+| Khoang tự rửa | **Giả lập**, đồng hồ chạy đúng số giây thật | Thật, qua PLC hoặc module relay |
 | Cài đặt kết nối, khóa kiosk | Không có | Có |
 
 Trên cùng màn hình luôn có dải màu cam ghi "BẢN THỬ TRÊN WEB". Không dùng bản này để bán hàng.
 
 ## Thử những gì
 
-Đường đi bình thường: **Chạm để bắt đầu**, chọn gói, **Tiếp tục**, **Thanh toán**, rồi bấm nút đỏ
-**THỬ: giả lập tiền về** trên màn hình trả tiền. Sau đó màn hình tự chuyển: Tiến lên, Dừng lại, Đang rửa, Rửa xong.
+Trạm thử bán cả hai hình thức. Sau **Chạm để bắt đầu**, khách chọn **Tự rửa** hoặc **Rửa tự động**.
+
+**Rửa tự động:** chọn gói, **Tiếp tục**, **Thanh toán**, rồi bấm nút đỏ **THỬ: giả lập tiền về** trên màn hình trả tiền.
+Sau đó màn hình tự chuyển: Tiến lên, Dừng lại, Đang rửa (có tên từng công đoạn: xịt nước, xịt xà phòng, chổi quay, xịt nước lần cuối),
+Rửa xong.
+
+**Tự rửa:** chọn gói, **Thanh toán**, trả tiền, rồi bấm **BẮT ĐẦU RỬA**. Màn hình chạy lần lượt từng công đoạn với đồng hồ đếm ngược:
+xịt nước 30 giây, xịt xà phòng 20 giây, tự chà rửa 1 phút, xịt nước lần cuối 30 giây, xác nhận xong. Công đoạn có vòi nước hoặc
+xà phòng tự chuyển khi hết giờ, khách được bấm **Sang bước tiếp** sau 10 giây và bấm **Tạm dừng** (đồng hồ đứng, vòi tắt).
+Công đoạn tự chà chờ khách bấm **Xong bước này**.
+
+**Tiền mặt:** ở màn hình trả tiền chọn ô **Tiền mặt**. Bấm các tờ 10.000, 20.000, 50.000, 100.000 dưới chữ "CHẾ ĐỘ THỬ" để giả lập
+khách đút tiền vào máy nhận tiền giấy: màn hình cộng dồn và báo còn thiếu bao nhiêu, đủ tiền thì tự chuyển. Hoặc bấm
+**THỬ: nhân viên bấm Đã thu** để giả lập khách trả cho nhân viên. Đã đút tiền rồi thì không đổi sang cách trả khác được, và bấm Hủy
+sẽ hỏi lại vì máy không trả lại tiền giấy (số tiền được ghi có cho khách).
 
 Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc xảy ra ngoài đời:
 
@@ -26,13 +41,19 @@ Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc 
 | --- | --- |
 | Camera đọc được biển số 51K-123.45 | Màn hình chờ chào khách kèm biển số, biển số được điền sẵn ở bước sau |
 | Tiền đã về | Giống nút đỏ trên màn hình trả tiền |
-| Mã QR hết hạn ngay | Màn hình báo mã hết hạn, khách không bị tính tiền |
-| Tua nhanh tới cuối chu trình rửa | Khỏi chờ, tới ngay màn hình rửa xong và đánh giá sao |
+| Khách đút tờ 20.000 đ / 50.000 đ | Giống các nút tờ tiền trên màn hình. Khe tiền đang khóa (chưa chọn Tiền mặt) thì máy trả lại tờ tiền |
+| Hết hạn trả tiền ngay | Màn hình báo hết hạn, khách không bị tính tiền |
+| Tua công đoạn đang chạy tới 3 giây cuối | Tự rửa: khỏi chờ, xem đồng hồ chuyển màu vàng rồi sang công đoạn sau |
+| Khách không bấm Bắt đầu | Tự rửa: trả tiền rồi bỏ đi, lượt bị bỏ và tiền được giữ cho khách |
+| Nhân viên xác nhận xong công đoạn trên WashConnect | Tự rửa: kiosk sang công đoạn sau như khi khách bấm |
+| Nhân viên gia hạn công đoạn thêm 30 giây | Tự rửa: đồng hồ dài thêm 30 giây |
+| Tua nhanh tới cuối chu trình rửa | Rửa tự động: khỏi chờ, tới ngay màn hình rửa xong và đánh giá sao |
 | Máy báo lỗi | Đang rửa mà máy lỗi: kiosk xin lỗi, ghi nhận tiền để hoàn hoặc rửa lại, rồi ngừng bán |
 | Bấm nút dừng khẩn / Nhả nút dừng khẩn | Kiosk ngừng bán cho tới khi nhả nút **và** xóa lỗi máy |
 | Xe không vào vị trí | Khách trả tiền nhưng không lái xe vào: lượt bị bỏ, tiền được giữ cho khách (bản thử chờ 20 giây thay vì 5 phút) |
 | Xóa lỗi máy | Việc nhân viên làm sau khi xử lý xong sự cố |
-| Mở menu nhân viên | Menu nhân viên như trên thiết bị, mã PIN của bản thử là `1234` |
+| Cả Tự rửa và Rửa tự động / Chỉ Tự rửa / Chỉ Rửa tự động | Trạm chỉ bán một hình thức thì kiosk bỏ qua bước chọn hình thức |
+| Mở menu nhân viên | Menu nhân viên như trên thiết bị, mã PIN của bản thử là `1234`. Đang có lượt tự rửa thì có nút **Kết thúc lượt tự rửa đang chạy** |
 
 ## Cách 1: chạy trên Vibe Hosting (Nhân Hòa)
 
@@ -79,4 +100,5 @@ và `railpack.json` ghi rõ đây là ứng dụng Node. Máy chủ nghe ở c�
   `android/app/src/main/assets/ui`) và `sim.js`. Có `/healthz`.
 - `web-preview/sim.js`: bộ giả lập đóng vai `window.Kiosk` (trong ứng dụng thật là `KioskBridge.java`). Không nằm trong APK.
 - `npm test`: kiểm thử bộ giả lập và máy chủ web. `npm run export-web`: xuất bản file tĩnh ra `web-preview/dist`.
-- Yêu cầu tương ứng trong đặc tả: `WEB-01` đến `WEB-04`, `UI-01`, `UI-02`, `PAY-08` ở `specs/02-yeu-cau.md`.
+- Yêu cầu tương ứng trong đặc tả: `WEB-01` đến `WEB-05`, `UI-01`, `UI-02`, `PAY-08` ở `specs/02-yeu-cau.md`.
+- Cấu hình mẫu (gói, quy trình, số giây) trong `sim.js` giống cấu hình mẫu của chế độ thử trong ứng dụng (`core/DemoBackend.java`).

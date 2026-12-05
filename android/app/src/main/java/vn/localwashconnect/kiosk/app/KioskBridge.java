@@ -53,6 +53,14 @@ public final class KioskBridge {
     @JavascriptInterface public void dismiss() { Agent a = agent(); if (a != null) a.dismissResult(); }
     @JavascriptInterface public void rate(int stars) { Agent a = agent(); if (a != null) a.rate(stars); }
 
+    // ----- Tự rửa: khách điều khiển từng công đoạn. Trả "" nếu được nhận, hoặc mã từ chối (ví dụ MIN_DURATION_NOT_REACHED). -----
+    @JavascriptInterface public void selfStart() { Agent a = agent(); if (a != null) a.selfStart(); }
+    @JavascriptInterface public String stageDone() { Agent a = agent(); return a == null ? "no_agent" : orEmpty(a.stageDone()); }
+    @JavascriptInterface public String stagePause() { Agent a = agent(); return a == null ? "no_agent" : orEmpty(a.stagePause()); }
+    @JavascriptInterface public String stageResume() { Agent a = agent(); return a == null ? "no_agent" : orEmpty(a.stageResume()); }
+
+    private static String orEmpty(String s) { return s == null ? "" : s; }
+
     /**
      * CHẾ ĐỘ THỬ: giả lập tiền về. Chỉ chạy khi máy chủ là "demo".
      * Nếu đang nối máy rửa THẬT thì bắt buộc có PIN nhân viên, để khách không rửa miễn phí được.
@@ -62,6 +70,17 @@ public final class KioskBridge {
         if (a == null || !a.backend().isDemo()) return false;
         if (app.simulator() == null && !checkPin(pin)) return false;
         return a.demoSimulatePayment();
+    }
+
+    /**
+     * CHẾ ĐỘ THỬ: giả lập khách đút một tờ tiền vào máy nhận tiền. Chỉ chạy khi cả máy chủ lẫn máy rửa đều là giả lập,
+     * nên không bao giờ tạo ra tiền mặt "ảo" trên máy chủ thật. Trả false nếu khe nhận tiền đang khóa.
+     */
+    @JavascriptInterface public boolean demoCash(int amount) {
+        Agent a = agent();
+        PlcSimulator sim = app.simulator();
+        if (a == null || sim == null || !a.backend().isDemo() || amount <= 0) return false;
+        return sim.insertNote(amount);
     }
 
     // ===== Nhân viên =====
@@ -113,6 +132,7 @@ public final class KioskBridge {
             case "exit": activity.exitKiosk(); break;
             case "relock": activity.relock(); break;
             case "restart": app.restartAgent(); break;
+            case "end_session": err = a.staffEndSession(); break;
             case "sim_anpr":
                 if (a.backend() instanceof vn.localwashconnect.kiosk.core.DemoBackend)
                     ((vn.localwashconnect.kiosk.core.DemoBackend) a.backend()).simulateDetection("51K12345", "Anh N*** V** A");
@@ -138,7 +158,7 @@ public final class KioskBridge {
             if (d == null) d = new JSONObject();
             sessions.put(J.o("state", s.optString("state"), "at", d.optString("createdAt"), "package", d.optString("packageName"),
                 "amount", d.optInt("amount"), "visitId", J.str(d, "visitId"), "failReason", J.str(d, "failReason"),
-                "paidMethod", J.str(d, "paidMethod")));
+                "paidMethod", J.str(d, "paidMethod"), "washModel", J.str(d, "washModel"), "cashInserted", d.optInt("cashInserted")));
         }
         JSONArray audit = new JSONArray();
         for (String l : a.store().recentAudit(60)) audit.put(l);

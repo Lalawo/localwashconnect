@@ -4,76 +4,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 import org.json.JSONObject;
-import org.junit.After;
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.function.Supplier;
 
 /** Chạy toàn luồng bán hàng với máy chủ giả + PLC giả lập (tăng tốc). */
-public class AgentFlowTest {
-    private final List<Agent> agents = new ArrayList<>();
-
-    @After public void tearDown() { for (Agent a : agents) a.stop(); }
-
-    static final class Rig {
-        DemoBackend backend = new DemoBackend();
-        PlcSimulator sim;
-        MemoryStore store;
-        Agent agent;
-        List<String> events = Collections.synchronizedList(new ArrayList<>());
-    }
-
-    private Rig rig(MemoryStore store, PlcSimulator sim, KioskSettings s) {
-        Rig r = new Rig();
-        r.store = store != null ? store : new MemoryStore() {
-            @Override public synchronized void enqueueEvent(String id, JSONObject e) {
-                super.enqueueEvent(id, e);
-                r.events.add(e.optString("type"));
-            }
-        };
-        r.sim = sim != null ? sim : new PlcSimulator(60);
-        RegisterDriver d = new RegisterDriver("simulator", r.sim, 50, 2000, 5000, KioskLog.STDOUT);
-        r.agent = new Agent(r.backend, d, r.store, s != null ? s : fast(), KioskLog.STDOUT);
-        agents.add(r.agent);
-        r.agent.start();
-        return r;
-    }
-
-    static KioskSettings fast() {
-        KioskSettings s = new KioskSettings();
-        s.paymentPollMs = 100;
-        s.tickMs = 50;
-        s.outboxFlushMs = 200;
-        s.doneScreenS = 1;
-        s.failScreenS = 1;
-        s.expiredScreenS = 1;
-        s.positioningTimeoutS = 3;
-        s.recoveryWaitS = 2;
-        s.anprPollMs = 150;
-        return s;
-    }
-
-    static void waitFor(String what, long ms, Supplier<Boolean> cond) throws InterruptedException {
-        long end = System.currentTimeMillis() + ms;
-        while (System.currentTimeMillis() < end) { if (cond.get()) return; Thread.sleep(30); }
-        fail("Hết giờ chờ: " + what);
-    }
-
-    static String state(Agent a) {
-        JSONObject s = a.snapshot().optJSONObject("session");
-        return s == null ? null : s.optString("state");
-    }
-
-    private void waitSalesOpen(Rig r) throws InterruptedException {
-        waitFor("mở bán", 10000, () -> r.agent.snapshot().optBoolean("salesOpen"));
-    }
-
+public class AgentFlowTest extends AgentTestBase {
     /** SALE-01, PAY-01, WASH-01, WASH-02, WASH-05, EVT-01, RATE-01 */
     @Test public void happyPath_paid_washed_completed() throws Exception {
         Rig r = rig(null, null, null);
