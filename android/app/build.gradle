@@ -1,0 +1,50 @@
+plugins { id 'com.android.application' }
+
+def versionNameStr = System.getenv("APP_VERSION_NAME") ?: "0.1.0"
+def versionCodeInt = (System.getenv("APP_VERSION_CODE") ?: "1").toInteger()
+
+android {
+    namespace 'vn.localwashconnect.kiosk'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'vn.localwashconnect.kiosk'
+        minSdk 26
+        targetSdk 34
+        versionCode versionCodeInt
+        versionName versionNameStr
+    }
+
+    signingConfigs {
+        release {
+            // Khóa ký lấy từ GitHub Secrets khi build tự động (xem .github/workflows/build-apk.yml)
+            def ks = System.getenv("KIOSK_KEYSTORE_FILE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("KIOSK_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KIOSK_KEY_ALIAS") ?: "kiosk"
+                keyPassword System.getenv("KIOSK_KEY_PASSWORD") ?: System.getenv("KIOSK_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("KIOSK_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions { unitTests.returnDefaultValues = true }
+    lint { abortOnError false }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

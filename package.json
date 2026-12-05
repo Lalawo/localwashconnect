@@ -1,0 +1,6 @@
+{
+  "name": "localwashconnect-tools",
+  "private": true,
+  "description": "Công cụ thử nghiệm cho kiosk localwashconnect (máy rửa giả Modbus TCP)",
+  "scripts": { "plc-sim": "node tools/plc-simulator.js" }
+}

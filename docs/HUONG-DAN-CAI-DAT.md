@@ -1,0 +1,105 @@
+# Hướng dẫn cài kiosk lên thiết bị tại máy rửa
+
+Làm lần lượt từ Bước 1 đến Bước 6. Bước 1 đến 3 làm được ngay tại nhà, chưa cần máy rửa.
+
+## Cần chuẩn bị
+
+- Một Android box hoặc máy tính bảng **Android 8 trở lên**, có màn hình cảm ứng (nên từ 10 inch).
+- Mạng Internet cho thiết bị (Wi-Fi hoặc dây mạng; nên có thêm 4G dự phòng).
+- Một USB (hoặc dùng trình duyệt trên chính thiết bị) để đưa file cài đặt vào.
+
+## Bước 1. Tải file cài đặt
+
+1. Trên máy tính, mở trang `https://github.com/Lalawo/localwashconnect/releases/latest` (đăng nhập GitHub tài khoản Lalawo).
+2. Bấm vào file **localwashconnect-kiosk.apk** để tải về.
+3. Chép file này vào USB, cắm USB vào Android box.
+
+## Bước 2. Cài ứng dụng
+
+1. Trên Android box, mở ứng dụng **Tệp** (Files / Quản lý tệp), vào USB, chạm vào file `localwashconnect-kiosk.apk`.
+2. Android hỏi "Cho phép cài ứng dụng từ nguồn này?": bật **Cho phép**, quay lại, bấm **Cài đặt**.
+3. Cài xong bấm **Mở**.
+
+## Bước 3. Chạy thử (chưa cần máy chủ, chưa cần máy rửa)
+
+1. Màn hình hiện "Chào mừng". Bấm **Cài đặt kiosk**.
+2. Giữ nguyên: Địa chỉ máy chủ = `demo`, Cách nối = **Máy giả lập**.
+3. Đặt **mã PIN nhân viên** (4 đến 8 chữ số, ghi lại để nhớ). Bấm **Lưu và khởi động**.
+4. Thử như một khách: Chạm để bắt đầu, chọn gói, Tiếp tục, Thanh toán. Ở màn hình mã QR bấm nút đỏ **THỬ: giả lập tiền về**.
+   Bạn sẽ thấy hướng dẫn tiến xe, đồng hồ rửa, rồi "Rửa xong".
+
+Dải màu cam "CHẾ ĐỘ THỬ" luôn hiện ở trên cùng khi đang chạy thử. Khi nối máy chủ thật, nút giả lập tiền về biến mất hoàn toàn.
+
+## Bước 4. Nối với WashConnect thật
+
+1. Trong trang quản trị WashConnect: tạo một **thiết bị** cho kiosk, gắn nó với **làn rửa tự động** của trạm, rồi bấm **cấp khóa thiết bị**.
+   Khóa có dạng `wcd_...` và **chỉ hiện một lần**, hãy chép lại ngay. (Chi tiết ở `docs/kiosk-device-api.md` trong repo Washconnect.)
+2. Trạm cần khai báo tài khoản ngân hàng nhận tiền và nối cổng báo tiền về (SePay hoặc Casso); muốn nhận MoMo, ZaloPay, VNPay thì khai báo thêm thông tin merchant của từng ví.
+3. Trên kiosk: **giữ ngón tay ở góc trên bên trái màn hình 3 giây**, nhập PIN, chọn **Cài đặt kết nối**.
+4. Điền **Địa chỉ máy chủ** (bắt đầu bằng `https://`) và **Khóa thiết bị**. Bấm **Lưu và khởi động**.
+5. Kiểm tra: mở lại menu nhân viên, dòng "Máy chủ" phải hiện **kết nối**. Gói và giá trên màn hình là của trạm bạn.
+
+## Bước 5. Nối với máy rửa
+
+Việc đấu dây và cấu hình PLC do kỹ thuật viên của hãng máy làm, theo tài liệu [BANG-THANH-GHI-PLC.md](BANG-THANH-GHI-PLC.md). Hãy gửi họ file đó.
+
+Máy rửa cần cho kiosk biết tối thiểu: **máy sẵn sàng, đang rửa, rửa xong, lỗi**, và nên có **xe đúng vị trí** cùng **xe đã ra**.
+
+Sau khi kỹ thuật viên cho bạn địa chỉ IP:
+
+1. Cắm Android box và tủ điều khiển máy rửa vào cùng một bộ chia mạng (switch/router).
+2. Menu nhân viên, **Cài đặt kết nối**, mục "Cách nối với máy rửa":
+   - Máy có PLC hỗ trợ Modbus: chọn **PLC qua Modbus TCP**, điền IP và cổng (thường là 502).
+   - Máy chỉ có nút bấm: chọn **Module relay/I-O**, điền IP của module và số relay của từng chương trình.
+3. Lưu. Trong menu nhân viên, dòng "Máy rửa" phải hiện **ready**.
+4. Bấm **Chạy thử chương trình 1** khi không có xe để xem máy có chạy đúng không.
+
+## Bước 6. Khóa thiết bị thành kiosk
+
+**Tự mở khi bật máy:** bấm nút Home của thiết bị, Android hỏi chọn ứng dụng màn hình chính, chọn **LocalWashConnect** và **Luôn luôn**.
+Từ đó bật máy lên là vào thẳng kiosk.
+
+**Không cho màn hình tắt:** vào Cài đặt Android, Màn hình, Thời gian chờ: chọn "Không bao giờ" (hoặc dài nhất). Cài đặt, Pin: tắt "tối ưu hóa pin" cho LocalWashConnect.
+
+**Khóa cứng (không bắt buộc, nên làm khi mở cho khách):** khách sẽ không thoát ra Android được kể cả vuốt cạnh màn hình. Cần làm một lần, bằng máy tính:
+
+1. Thiết bị phải **chưa đăng nhập tài khoản Google nào** (nếu có, vào Cài đặt, Tài khoản, xóa đi).
+2. Trên thiết bị: Cài đặt, Giới thiệu, chạm 7 lần vào "Số bản dựng" để bật tùy chọn nhà phát triển; rồi bật **Gỡ lỗi USB**.
+3. Nối thiết bị với máy tính bằng cáp USB. Trên máy tính đã cài công cụ `adb`, chạy đúng một lệnh:
+
+   ```
+   adb shell dpm set-device-owner vn.localwashconnect.kiosk/.app.AdminReceiver
+   ```
+
+4. Mở lại ứng dụng. Từ giờ muốn ra Android phải vào menu nhân viên, bấm **Thoát kiosk**.
+
+## Dùng hằng ngày
+
+| Việc | Cách làm |
+| --- | --- |
+| Mở menu nhân viên | Giữ góc trên bên trái 3 giây, nhập PIN |
+| Tạm ngưng bán / mở lại | Menu nhân viên, **Tạm ngưng bán** / **Mở bán lại** |
+| Máy báo lỗi, đã xử lý xong | Menu nhân viên, **Xóa lỗi máy (reset)** |
+| Vừa đổi giá trên WashConnect | Tự cập nhật trong 5 phút, hoặc bấm **Tải lại giá/gói** |
+| Xem các lượt gần đây | Menu nhân viên, bảng "Lượt gần đây" |
+| Cập nhật phần mềm | Tải file APK mới ở trang Releases, cài đè lên (giữ nguyên cài đặt) |
+
+## Màn hình báo "Tạm ngưng" nghĩa là gì
+
+| Màn hình ghi | Nguyên nhân | Cách xử lý |
+| --- | --- | --- |
+| Mất kết nối với máy rửa | Dây mạng tới PLC lỏng, PLC tắt, sai IP | Kiểm tra dây và nguồn tủ điều khiển |
+| Máy đang gặp sự cố | Máy rửa báo lỗi | Xử lý lỗi tại máy, rồi bấm Xóa lỗi máy |
+| Máy đang dừng khẩn cấp | Có người bấm nút đỏ | Kiểm tra an toàn, nhả nút đỏ, rồi Xóa lỗi máy |
+| Tạm ngưng nhận thanh toán | Mất Internet, không xác nhận được tiền | Kiểm tra Wi-Fi/4G. Kiosk tự bán lại khi có mạng |
+| Tạm ngưng phục vụ | Nhân viên hoặc quản trị đã tạm ngưng | Mở bán lại ở menu nhân viên hoặc trên WashConnect |
+
+## Khi khách đã trả tiền mà không rửa được
+
+Kiosk tự báo về WashConnect; máy chủ ghi một khoản **credit** kèm số điện thoại hoặc biển số khách đã nhập.
+Màn hình hiện mã lượt (dạng `WC1234`) và hotline. Quản trị viên xem và hoàn tiền trong WashConnect.
+
+## An toàn
+
+Phần mềm kiosk không thay thế nút dừng khẩn cấp. Nút đỏ E-Stop phải nối thẳng vào mạch an toàn của máy rửa, và cần kỹ sư tự động hóa
+kiểm tra an toàn trước khi mở cho khách.
