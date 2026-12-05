@@ -86,13 +86,38 @@ trong khoảng 10 giây.
 
 ## Bước 5b. Camera nhận diện biển số (không bắt buộc)
 
-Kiosk tự chào khách và điền sẵn biển số nếu trạm có camera đọc biển số (ANPR) ở lối vào. Không có camera thì khách tự nhập, kiosk vẫn bán bình thường.
+Có camera đọc biển số (ANPR) ở lối vào thì khách **không phải nhập biển số** và không phải chạm để bắt đầu: xe vừa vào, camera đọc
+được biển số là kiosk tự chuyển sang bước tiếp theo.
+
+| Camera đọc được | Kiosk làm gì |
+| --- | --- |
+| Biển số của khách quen (đã đăng ký trên WashConnect) | Chào "Xin chào NGUYEN V. A." (tên đã che) rồi vào thẳng chọn hình thức rửa và gói |
+| Biển số chưa đăng ký | Mời điền **họ tên chủ xe và số điện thoại** (gõ không dấu, như tên trên thẻ ngân hàng). Khách bấm **Đồng ý và tiếp tục** là đồng ý cho trạm lưu. WashConnect tạo khách và xe khi tạo lượt, lần sau xe đó là khách quen |
+| Biển số nhưng chưa chắc chắn | Hỏi "Đây có đúng biển số xe của quý khách không?". Khách bấm **Đúng**, hoặc **Không phải, sửa lại** rồi sửa bằng bàn phím trên màn hình |
+| Không đọc được (không có camera, camera hỏng, mất mạng) | Như trước: khách chạm để bắt đầu, tới bước nhập biển số và số điện thoại thì tự nhập hoặc bỏ qua |
+
+Sau đó khách chọn Tự rửa hay Rửa tự động, chọn gói rồi trả tiền như bình thường. Xe đi ra không làm kiosk tự chuyển bước, vì
+WashConnect chỉ báo cho kiosk các lần đọc ở chiều xe vào.
+
+Cài camera:
 
 1. Lắp một camera ANPR (loại có sẵn chức năng đọc biển số, ví dụ dòng ANPR/LPR của Hikvision, Dahua) hướng vào đầu xe tại lối vào, trước màn hình kiosk.
 2. Nhờ kỹ thuật viên cấu hình camera (hoặc phần mềm đi kèm) gửi sự kiện biển số về WashConnect tại `POST /api/device/anpr/events`, dùng một khóa thiết bị riêng cho camera, gắn với đúng làn rửa.
-3. Thử: cho một xe đỗ trước camera. Trong vài giây màn hình kiosk hiện "Xin chào" kèm biển số.
+3. Thử: cho một xe đỗ trước camera. Trong vài giây màn hình kiosk tự chuyển bước, góc trên có dòng "📷 Biển số ...".
 
-Thử khi chưa có camera: ở chế độ thử, vào menu nhân viên, bấm **Camera đọc biển số 51K-123.45**.
+**Hỏi thông tin chủ xe hay không** là cài đặt của từng kiosk trên WashConnect (trường `ownerInfo` trong cấu hình thiết bị,
+mục `kiosk`). Chưa cài gì thì WashConnect dùng **Hỏi, cho bỏ qua**.
+
+| Cài đặt | Kiosk làm gì với xe chưa đăng ký |
+| --- | --- |
+| `optional` (mặc định) | Hỏi, khách được bấm **Bỏ qua** |
+| `required` | Hỏi, không có nút Bỏ qua. Khách nhập tay một biển số chưa đăng ký thì kiosk cũng mời điền rồi mới tạo mã trả tiền (khách chưa bị thu tiền) |
+| `off` | Không hỏi |
+
+Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách. WashConnect bản cũ chưa có phần này thì kiosk không hỏi.
+
+Thử khi chưa có camera: ở chế độ thử (Địa chỉ máy chủ = `demo`), vào menu nhân viên, bấm **Camera: khách quen 51K-123.45**,
+**Camera: xe chưa đăng ký 30A-999.99** hoặc **Camera đọc chưa rõ 51K-128.45**, rồi đóng menu để xem kiosk tự chuyển bước.
 
 ## Bước 6. Khóa thiết bị thành kiosk
 

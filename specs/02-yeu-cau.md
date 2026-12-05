@@ -23,10 +23,22 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
 | --- | --- | --- | --- |
 | ANPR-01 | Khi rảnh và đang mở bán, kiosk hỏi máy chủ biển số mới nhất của làn mình, không quá 3 giây một lần, và hiện lời chào kèm biển số | Có biển số mới thì trong 6 giây màn hình chờ hiện biển số và tên khách đã che | tự động |
-| ANPR-02 | Biển số camera đọc được điền sẵn ở bước xác nhận. Khách sửa hoặc xóa được. Kiosk gửi `anprEventId` và `plateSource` = `anpr`, `anpr_corrected` hoặc `manual` | Giữ nguyên thì gửi `anpr`; sửa thì gửi `anpr_corrected` kèm biển số khách xác nhận | tự động |
+| ANPR-02 | Kiosk gửi `anprEventId` và `plateSource` = `anpr`, `anpr_corrected` hoặc `manual`. Khách chỉ sửa biển số khi camera đọc sai | Giữ nguyên thì gửi `anpr`; sửa thì gửi `anpr_corrected` kèm biển số khách xác nhận | tự động |
+| ANPR-06 | Camera đọc được biển số thì kiosk tự chuyển sang bước tiếp theo (điền thông tin chủ xe nếu chưa đăng ký, nếu không thì chọn hình thức rửa) và không hỏi nhập biển số nữa. Không đọc được thì khách nhập tay như trước | Có biển số mới: giao diện rời màn hình chờ, không có bước nhập biển số, lượt tạo ra mang biển camera đọc với `plateSource` = `anpr` | tự động |
+| ANPR-07 | Camera đọc không chắc chắn (`needsConfirmation`): kiosk hỏi khách xác nhận biển số bằng một chạm, sai thì cho sửa | Biển cần xác nhận: trạng thái gửi cho giao diện có `needsConfirmation`; sửa thì lượt gửi `anpr_corrected` | tự động |
 | ANPR-03 | Không có ANPR (máy chủ chưa hỗ trợ, camera hỏng, mất mạng) không được chặn bán hàng | Máy chủ trả 404 thì kiosk vẫn bán, khách nhập tay, gửi `manual` | tự động |
 | ANPR-04 | Một lần nhận diện chỉ dùng cho một lượt và hết hiệu lực sau 180 giây | Sau khi đã dùng, biển số đó không hiện lại cho xe sau | tự động |
 | ANPR-05 | Kiosk không hiển thị tên đầy đủ hay số điện thoại đầy đủ của khách | Kiosk chỉ hiện trường `displayName` máy chủ đã che | tay |
+
+## Thông tin chủ xe
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| OWNER-01 | Biển số camera đọc chưa đăng ký (máy chủ trả `customer` rỗng): kiosk mời điền họ tên chủ xe và số điện thoại, rồi gửi `owner` kèm yêu cầu tạo lượt để máy chủ tạo khách và xe. Khách quen thì không hỏi | Biển chưa đăng ký: yêu cầu tạo lượt có `owner` với họ tên, số điện thoại, `consent` = true. Biển đã đăng ký: không có `owner` | tự động |
+| OWNER-02 | Hỏi hay không, bắt buộc hay được bỏ qua theo `ownerInfo` trong cấu hình (`off`, `optional`, `required`). Thiếu trường này (máy chủ chưa hỗ trợ) thì coi là `off`: không hỏi và không gửi | `required`: chọn gói khi chưa điền bị từ chối. `off`: có điền cũng không gửi `owner` | tự động |
+| OWNER-03 | Họ tên 2 đến 60 ký tự chữ in hoa không dấu và dấu cách, số điện thoại di động 10 số bắt đầu bằng 0. Sai thì báo ngay trên màn hình, không gửi | Số điện thoại sai hoặc họ tên quá ngắn: chọn gói bị từ chối kèm lý do | tự động |
+| OWNER-05 | Bắt buộc mà khách nhập tay biển số chưa đăng ký (kiosk không biết trước): máy chủ trả `OWNER_REQUIRED`, kiosk mời điền thông tin chủ xe rồi tạo lại lượt, giữ nguyên gói đã chọn. Chưa thu tiền | Lượt dừng ở `ERROR` với `failReason` = `OWNER_REQUIRED`; điền rồi chọn lại thì tạo được lượt có `owner`. Lượt không có biển số không bị hỏi | tự động |
+| OWNER-04 | Màn hình ghi rõ trạm lưu họ tên, số điện thoại, biển số để làm gì. Khách bấm "Đồng ý và tiếp tục" mới gửi. Kiosk không hiện lại họ tên, số điện thoại đầy đủ | Xem màn hình trên thiết bị | tay |
 
 ## Bán hàng
 
@@ -124,4 +136,5 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | WEB-02 | Bản thử trên web ghi rõ trên màn hình là giả lập, không gọi máy chủ WashConnect và không bao giờ hiện mã chuyển khoản thật | Trạng thái có `webPreview`; mã QR của cả 4 cách trả tiền chỉ là chữ mẫu "CHE DO THU" | tự động |
 | WEB-03 | Bộ giả lập trên web đi đúng các nhánh của quy trình: trả tiền rồi rửa xong, QR hết hạn, hủy, máy lỗi, dừng khẩn, xe không vào vị trí, camera đọc biển số, tạm ngưng bán | Mỗi nhánh có một kiểm thử chạy bằng Node | tự động |
 | WEB-05 | Bản thử trên web có đủ hai hình thức rửa và tiền mặt: chọn Tự rửa hoặc Rửa tự động, chạy từng công đoạn tự rửa có đếm ngược, tạm dừng, nhân viên xác nhận đã thu tiền, đút tiền giấy vào máy nhận tiền | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
+| WEB-06 | Bản thử trên web có đủ các tình huống camera: khách quen, xe chưa đăng ký (điền thông tin chủ xe), camera đọc không chắc chắn, không có camera | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
 | WEB-04 | Máy chủ web của bản thử không cần cài thêm gói nào, nghe ở cổng lấy từ biến `PORT` (mặc định 3000), có `/healthz`, và không phục vụ file nào ngoài giao diện | `/healthz` trả 200; đường dẫn lạ hoặc cố leo ra ngoài thư mục trả 404 | tự động |

@@ -236,6 +236,10 @@
     var s = null;           // lượt đang diễn ra
     var paused = false;
     var detected = null;    // biển số camera vừa đọc
+    var anprSeq = 0;
+    // Thông tin chủ xe: máy chủ thật mặc định "optional". owners: biển số đã đăng ký và họ tên chủ xe (như bảng xe của máy chủ).
+    var ownerInfo = 'optional';
+    var owners = { '51K12345': 'NGUYEN VAN AN' };
     var seq = 1000;
     var history = [];
     var audit = [];
@@ -254,6 +258,17 @@
     function findPkg(id) { var ps = sellable(); for (var i = 0; i < ps.length; i++) if (ps[i].id === String(id)) return ps[i]; return null; }
     function normPlate(p) { p = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return p.length >= 5 && p.length <= 10 ? p : ''; }
     function normPhone(p) { p = String(p || '').replace(/\D/g, ''); return /^0\d{9}$/.test(p) ? p : ''; }
+    /** Họ tên chủ xe như Agent.normName: bỏ dấu, in hoa, chỉ chữ cái và dấu cách, 2 đến 60 ký tự. Sai thì ''. */
+    function normName(n) {
+      n = String(n || '');
+      if (n.normalize) n = n.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      n = n.replace(/đ/g, 'd').replace(/Đ/g, 'D').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').replace(/^ | $/g, '');
+      return n.replace(/ /g, '').length >= 2 && n.length <= 60 ? n : '';
+    }
+    function ownerMode() { return ownerInfo === 'optional' || ownerInfo === 'required' ? ownerInfo : 'off'; }
+    /** Tên đã che như máy chủ: "NGUYEN VAN AN" thành "NGUYEN V. A.". */
+    function maskName(n) { var w = String(n).split(/\s+/); return w[0] + w.slice(1).map(function (x) { return ' ' + x.charAt(0) + '.'; }).join(''); }
+    function displayPlate(k) { var mm = /^(\d{2}[A-Z]{1,2})(\d{4,5})$/.exec(k); return mm ? mm[1] + '-' + (mm[2].length === 5 ? mm[2].slice(0, 3) + '.' + mm[2].slice(3) : mm[2]) : k; }
     function isSelf() { return !!s && s.washModel === SELF; }
 
     /** Gói như giao diện nhận từ Agent: kèm hình thức, quy trình và các công đoạn để hiển thị. */
@@ -343,7 +358,15 @@
       // Lượt rửa
       while (s && guard++ < 12) {
         var state = s.state, age = t - s.t0;
-        if (state === 'CREATING' && age >= T.creatingMs) {
+        if (state === 'CREATING' && age >= T.creatingMs && s.ownerRequired) {
+          // Như máy chủ thật: bắt buộc thông tin chủ xe mà biển số chưa đăng ký (kể cả biển nhập tay) thì không tạo lượt.
+          log('Máy chủ: biển số ' + s.plateNumber + ' chưa đăng ký, cần thông tin chủ xe (OWNER_REQUIRED)');
+          closeSession('ERROR', 'OWNER_REQUIRED', T.failS);
+        } else if (state === 'CREATING' && age >= T.creatingMs) {
+          if (s.owner && s.plateNumber && !owners[s.plateNumber]) {
+            owners[s.plateNumber] = s.owner;
+            log('Máy chủ: đăng ký xe ' + s.plateNumber + ' cho khách mới, có sự đồng ý lưu thông tin');
+          }
           s.visitId = ++seq; s.visitCode = 'WC' + s.visitId;
           s.expiresAt = t + T.qrS * 1000;
           s.payment = intent(s.method);
@@ -450,7 +473,9 @@
         methods: METHODS, cash: { staff: CASH.staff, acceptor: CASH.acceptor }, machine: mach, backendOnline: true, outbox: 0
       };
       if (notice) o.notice = notice;
-      if (detected && !s) o.detected = { plateNumber: detected.plateNumber, displayPlate: detected.displayPlate, needsConfirmation: false, customerName: detected.customerName };
+      o.ownerInfo = ownerMode();
+      if (detected && !s) o.detected = { id: detected.id, plateNumber: detected.plateNumber, displayPlate: detected.displayPlate,
+        needsConfirmation: detected.needsConfirmation, registered: !!detected.customerName, customerName: detected.customerName };
       var sj = sessionJson();
       if (sj) o.session = sj;
       return o;
@@ -478,12 +503,20 @@
     // ---------- Cầu nối: cùng tên hàm với KioskBridge.java ----------
     var bridge = {
       snapshot: function () { return JSON.stringify(snapshotObj()); },
-      select: function (packageId, optionCodesJson, method, plate, phone) {
+      select: function (packageId, optionCodesJson, method, plate, phone, ownerName) {
         step();
         if (s) return 'session_active';
         var br = blockReason(); if (br) return br;
         var p = findPkg(packageId); if (!p) return 'Gói không tồn tại';
         if (METHODS.indexOf(method) < 0) method = 'vietqr';
+        // Thông tin chủ xe: cùng cách kiểm tra và cùng câu báo lỗi với Agent (OWNER-01..03).
+        var mode = ownerMode(), owner = '', pn = normPhone(phone), plt = normPlate(plate);
+        if (mode !== 'off' && String(ownerName || '').replace(/\s/g, '')) {
+          owner = normName(ownerName);
+          if (!owner) return 'Họ tên chủ xe cần từ 2 đến 60 chữ cái';
+          if (!pn) return 'Số điện thoại cần đủ 10 số, bắt đầu bằng số 0';
+        }
+        if (mode === 'required' && !owner && plt && detected && !detected.customerName && plt === detected.plateNumber) return 'Cần họ tên và số điện thoại chủ xe';
         var wf = wfOf(p);
         var codes = []; try { codes = JSON.parse(optionCodesJson || '[]') || []; } catch (e) { codes = []; }
         codes = codes.filter(function (c) { return p.options.some(function (o) { return o.code === c; }); });
@@ -493,7 +526,8 @@
         s = {
           id: 'web-' + now(), state: 'CREATING', t0: now(), packageId: p.id, packageName: p.name, amount: amount, washModel: wf.washModel,
           workflowCode: wf.code, method: method, options: codes, plateNumber: pl, phone: normPhone(phone), plateSource: source,
-          paid: false, cashInserted: 0
+          paid: false, cashInserted: 0, owner: owner || null,
+          ownerRequired: mode === 'required' && !!pl && pl.length >= 2 && !owners[pl] && !owner
         };
         if (wf.washModel === SELF) {
           // Bản chụp quy trình của lượt: đổi cấu hình sau đó không ảnh hưởng lượt đang chạy.
@@ -504,7 +538,8 @@
           s.steps = s.plan.map(function (x) { return x[0]; });
         }
         detected = null; // một lần nhận diện chỉ dùng cho một lượt
-        log('Khách chọn gói ' + p.name + ' (' + (wf.washModel === SELF ? 'tự rửa' : 'rửa tự động') + ', quy trình ' + wf.code + '), ' + amount + ' đ, biển số ' + (pl || 'không nhập') + ' (' + source + ')');
+        log('Khách chọn gói ' + p.name + ' (' + (wf.washModel === SELF ? 'tự rửa' : 'rửa tự động') + ', quy trình ' + wf.code + '), ' + amount + ' đ, biển số ' + (pl || 'không nhập') + ' (' + source + ')' +
+          (owner ? ', khách điền thông tin chủ xe' : ''));
         return '';
       },
       cancel: function () { step(); if (s && s.state === 'AWAITING_PAYMENT' && !s.paid) closeSession('CANCELLED', 'customer_cancelled', T.cancelledS); },
@@ -586,7 +621,9 @@
             var autos = PACKAGES.filter(function (x) { return wfOf(x).washModel === AUTO; });
             var p = autos[Math.max(1, Math.min(autos.length, parseInt(arg, 10) || 1)) - 1];
             m.plan = planFor(p, []); m.test = true; setMachine('washing'); log('Chạy thử chương trình ' + arg); return '';
-          case 'sim_anpr': test.detectPlate(); return '';
+          case 'sim_anpr': return test.detectPlate('known');
+          case 'sim_anpr_new': return test.detectPlate('new');
+          case 'sim_anpr_unsure': return test.detectPlate('unsure');
           case 'sim_fault': test.fault(); return '';
           case 'sim_estop_on': test.estop(true); return '';
           case 'sim_estop_off': test.estop(false); return '';
@@ -600,13 +637,27 @@
     // ---------- Tình huống thử (bảng "Tình huống thử" và kiểm thử dùng) ----------
     // Mỗi hàm trả về '' nếu làm được, hoặc một câu giải thích vì sao lúc này chưa làm được.
     var test = {
-      detectPlate: function () {
+      /**
+       * Camera đọc biển số. kind: 'known' khách quen 51K-123.45 (mặc định), 'new' xe chưa đăng ký 30A-999.99,
+       * 'unsure' đọc chưa chắc chắn 51K-128.45, hoặc một biển số bất kỳ.
+       */
+      detectPlate: function (kind) {
         step();
         if (s) return 'Đang có lượt rửa. Camera chỉ chào khách khi màn hình đang chờ.';
-        detected = { plateNumber: '51K12345', displayPlate: '51K-123.45', customerName: 'Anh N*** V** A', at: now() };
-        log('GIẢ LẬP: camera đọc được biển số 51K-123.45');
+        var plate = kind === 'new' ? '30A99999' : kind === 'unsure' ? '51K12845' : !kind || kind === 'known' ? '51K12345' : normPlate(kind);
+        if (!plate) return 'Biển số không hợp lệ';
+        var name = owners[plate];
+        detected = { id: 'anpr-web-' + (++anprSeq), plateNumber: plate, displayPlate: displayPlate(plate), needsConfirmation: kind === 'unsure',
+          customerName: name ? maskName(name) : null, at: now() };
+        log('GIẢ LẬP: camera đọc được biển số ' + detected.displayPlate + (name ? ' (khách quen)' : ' (chưa đăng ký)') + (kind === 'unsure' ? ', chưa chắc chắn' : ''));
         return '';
       },
+      detectKnown: function () { return test.detectPlate('known'); },
+      detectNew: function () { return test.detectPlate('new'); },
+      detectUnsure: function () { return test.detectPlate('unsure'); },
+      /** Cấu hình ownerInfo trên WashConnect: off, optional, required. */
+      setOwnerInfo: function (mode) { ownerInfo = mode; log('Cấu hình: thông tin chủ xe ' + mode); return ''; },
+      ownerOf: function (plate) { return owners[normPlate(plate)] || null; },
       pay: function () { return bridge.demoPay('') ? '' : 'Chưa có mã QR nào đang chờ trả tiền. Hãy chọn gói và bấm Thanh toán trước.'; },
       /** Khách đút một tờ tiền giấy. Chỉ được khi màn hình đang chờ trả bằng tiền mặt. */
       insertNote: function (amount) {
@@ -701,6 +752,7 @@
         step();
         return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null,
           washModel: s ? s.washModel : null, method: s ? s.method : null, cashInserted: s ? s.cashInserted : 0, gateOpen: gateOpen(),
+          plateNumber: s ? s.plateNumber : null, owner: s ? s.owner : null, ownerInfo: ownerMode(),
           'function': m.fn, functionLog: fnLog.slice(), strayCash: strayCash, models: modelsOn.slice() };
       }
     };
@@ -740,13 +792,14 @@
     doc.body.appendChild(panel);
     var msg = '';
     // Việc làm được và thấy ngay trên màn hình kiosk thì đóng bảng lại cho dễ nhìn.
-    var CLOSE_AFTER = { detectPlate: 1, pay: 1, note20: 1, note50: 1, expireQr: 1, skipWash: 1, skipStage: 1, expireStart: 1, staffCompleteStage: 1, staffExtendStage: 1, fault: 1, estopOn: 1 };
+    var CLOSE_AFTER = { detectKnown: 1, detectNew: 1, detectUnsure: 1, pay: 1, note20: 1, note50: 1, expireQr: 1, skipWash: 1, skipStage: 1, expireStart: 1, staffCompleteStage: 1, staffExtendStage: 1, fault: 1, estopOn: 1 };
 
     function draw() {
       var i = sim.test.info();
       var self = i.washModel === 'SELF_WASH';
       var which = i.models.length > 1 ? 'both' : i.models[0] === 'SELF_WASH' ? 'self' : 'auto';
       function modelBtn(id, label) { return '<button class="' + (which === id ? 'ok' : 'quiet') + '" data-t="models_' + id + '">' + (which === id ? '✓ ' : '') + label + '</button>'; }
+      function ownerBtn(id, label) { return '<button class="' + (i.ownerInfo === id ? 'ok' : 'quiet') + '" data-t="owner_' + id + '">' + (i.ownerInfo === id ? '✓ ' : '') + label + '</button>'; }
       panel.innerHTML = '<div class="sheet"><h2>Tình huống thử</h2>' +
         '<p class="hint">Đây là bản thử trên web: máy chủ và máy rửa đều là giả lập, không thu tiền thật. Các nút dưới đây đóng vai những việc xảy ra ngoài đời để bạn xem kiosk phản ứng thế nào.</p>' +
         '<p>Máy rửa: <span class="tag ' + (i.machine === 'fault' || i.machine === 'estop' ? 'bad' : 'ok') + '">' + h(MACHINE[i.machine] || i.machine) + '</span>' +
@@ -754,8 +807,13 @@
         ' · Lượt hiện tại: <span class="tag">' + h(i.session ? (self ? 'Tự rửa, ' : '') + (SESSION[i.session] || i.session) : 'chưa có') + '</span>' +
         (i.paused ? ' · <span class="tag bad">đang tạm ngưng bán</span>' : '') + '</p>' +
         '<div class="err" id="simMsg">' + h(msg) + '</div>' +
+        '<h3>Camera đọc biển số</h3><div class="grid">' +
+        '<button data-t="detectKnown">Khách quen 51K-123.45</button>' +
+        '<button data-t="detectNew">Xe chưa đăng ký 30A-999.99</button>' +
+        '<button data-t="detectUnsure">Đọc chưa rõ 51K-128.45</button></div>' +
+        '<h3>Xe chưa đăng ký thì hỏi thông tin chủ xe</h3><div class="grid">' +
+        ownerBtn('optional', 'Hỏi, cho bỏ qua') + ownerBtn('required', 'Hỏi, bắt buộc điền') + ownerBtn('off', 'Không hỏi') + '</div>' +
         '<h3>Khách và tiền</h3><div class="grid">' +
-        '<button data-t="detectPlate">Camera đọc được biển số 51K-123.45</button>' +
         '<button class="ok" data-t="pay">Tiền đã về (chuyển khoản, ví, hoặc nhân viên bấm Đã thu)</button>' +
         '<button data-t="note20">Khách đút tờ 20.000 đ</button>' +
         '<button data-t="note50">Khách đút tờ 50.000 đ</button>' +
@@ -776,7 +834,8 @@
         '<h3>Nhân viên</h3><div class="grid">' +
         '<button class="quiet" data-t="staff">Mở menu nhân viên (PIN ' + STAFF_PIN + ')</button>' +
         '<button class="ok" data-t="close">Đóng</button></div>' +
-        '<p class="hint">Đường đi bình thường: Chạm để bắt đầu, chọn Tự rửa hoặc Rửa tự động, chọn gói, bấm Thanh toán, rồi bấm nút đỏ "THỬ" ngay trên màn hình trả tiền. Với Tự rửa, bấm BẮT ĐẦU RỬA và làm theo từng bước.</p></div>';
+        '<p class="hint">Đường đi bình thường: Chạm để bắt đầu, chọn Tự rửa hoặc Rửa tự động, chọn gói, bấm Thanh toán, rồi bấm nút đỏ "THỬ" ngay trên màn hình trả tiền. Với Tự rửa, bấm BẮT ĐẦU RỬA và làm theo từng bước. ' +
+        'Bấm một nút ở phần Camera để xem kiosk tự chuyển bước khi đọc được biển số, không phải nhập biển số.</p></div>';
     }
     function open() { msg = ''; draw(); panel.classList.remove('hidden'); }
     function close() { panel.classList.add('hidden'); panel.innerHTML = ''; }
@@ -789,7 +848,8 @@
       var r = t === 'estopOn' ? sim.test.estop(true) : t === 'estopOff' ? sim.test.estop(false)
         : t === 'noCarOn' ? sim.test.noCar(true) : t === 'noCarOff' ? sim.test.noCar(false)
         : t === 'note20' ? sim.test.insertNote(20000) : t === 'note50' ? sim.test.insertNote(50000)
-        : t.indexOf('models_') === 0 ? sim.test.setModels(t.slice(7)) : sim.test[t]();
+        : t.indexOf('models_') === 0 ? sim.test.setModels(t.slice(7))
+        : t.indexOf('owner_') === 0 ? sim.test.setOwnerInfo(t.slice(6)) : sim.test[t]();
       if (root.KioskUI) root.KioskUI.refresh();
       if (!r && CLOSE_AFTER[t]) return close();
       msg = r || (t === 'estopOff' ? 'Đã nhả nút. Bấm "Xóa lỗi máy" để máy sẵn sàng trở lại.' : 'Đã làm.'); draw();

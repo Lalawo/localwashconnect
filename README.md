@@ -5,6 +5,9 @@ Khách chọn **Tự rửa** hoặc **Rửa tự động**, chọn gói trên m�
 hoặc tiền mặt (đưa nhân viên, hoặc đút vào máy nhận tiền giấy). Rửa tự động thì máy tự rửa theo từng công đoạn;
 tự rửa thì kiosk bật nước, xà phòng theo từng công đoạn có đồng hồ đếm ngược.
 
+Có camera đọc biển số ở lối vào thì khách không phải nhập biển số: camera đọc được là kiosk tự chuyển bước. Xe chưa đăng ký
+thì kiosk mời điền họ tên chủ xe và số điện thoại để WashConnect tạo khách và xe.
+
 Gói, giá, quy trình rửa, tên và số giây của từng công đoạn đều cấu hình trên WashConnect. Kiosk tự tải về, không viết cứng.
 
 - **Đặc tả (nguồn sự thật, làm theo spec-driven development):** xem [specs/](specs/README.md)
@@ -67,10 +70,12 @@ node tools/check-spec-coverage.js            # mọi yêu cầu "tự động" �
 Các kịch bản được kiểm: trả tiền rồi rửa xong; đổi ví rồi hủy; QR hết hạn; máy lỗi giữa chừng; khách không vào vị trí;
 mất điện giữa lúc rửa rồi khôi phục; Modbus TCP qua mạng thật; tự rửa từng công đoạn (tạm dừng, thời gian tối thiểu, quá giờ,
 mất mạng, mất điện, nhân viên xác nhận hoặc gia hạn); tiền mặt qua nhân viên và qua máy nhận tiền giấy (đút thừa, hủy giữa chừng,
-tiền vào khi khe khóa); đổi cấu hình quy trình giữa lúc đang rửa.
+tiền vào khi khe khóa); đổi cấu hình quy trình giữa lúc đang rửa; camera đọc biển số (khách quen, xe chưa đăng ký điền thông tin
+chủ xe, đọc chưa chắc chắn rồi khách sửa, máy chủ bắt buộc thông tin chủ xe). Riêng các màn hình còn được bấm thử tự động:
+`web-preview/test/ui-flow.test.js` chạy đúng file giao diện của ứng dụng trên bộ giả lập.
 
 ## API WashConnect
 
 Kiosk dùng nhóm `/api/device/*` (PR "kiosk device api" và PR "wash workflow config" ở repo Washconnect): config (kèm quy trình rửa),
-heartbeat, visits, payment-intents, payment, cancel, events (kèm `stage.*` và `cash.inserted`), commands. Chi tiết ở
+heartbeat, visits (kèm thông tin chủ xe), payment-intents, payment, cancel, events (kèm `stage.*` và `cash.inserted`), commands, anpr/latest. Chi tiết ở
 [specs/03-hop-dong-api.md](specs/03-hop-dong-api.md) và [specs/04-cau-truc-du-lieu.md](specs/04-cau-truc-du-lieu.md).

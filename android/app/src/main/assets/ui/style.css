@@ -211,6 +211,27 @@ button:disabled { opacity: .45; }
 .sheet.confirm p { font-size: calc(var(--u) * 3); }
 .sheet.confirm .grid button { font-size: calc(var(--u) * 3); min-height: calc(var(--u) * 10); }
 
+/* ----- Biển số camera đọc, xác nhận biển số, thông tin chủ xe ----- */
+.cambar { align-self: flex-start; background: rgba(255,255,255,.12); border-radius: calc(var(--u) * 4); padding: calc(var(--u) * .8) calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.5); margin: -.4u 0 calc(var(--u) * 1.6); flex: none; }
+.cambar b { letter-spacing: .06em; }
+.choices { justify-content: center; flex: none; }
+.choices button { min-width: calc(var(--u) * 30); min-height: calc(var(--u) * 12); font-size: calc(var(--u) * 3.8); }
+.choices button.ok { min-width: calc(var(--u) * 36); }
+h2.owner { margin-bottom: calc(var(--u) * .6); }
+h2 .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); padding: calc(var(--u) * .1) calc(var(--u) * 1.4); letter-spacing: .08em; white-space: nowrap;
+  font-family: "Roboto Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+.field.long { font-size: calc(var(--u) * 3.2); letter-spacing: .04em; }
+.field.long2 { font-size: calc(var(--u) * 2.5); letter-spacing: 0; }
+.qwerty { margin-top: calc(var(--u) * 1.6); flex: none; }
+.krow { display: flex; justify-content: center; }
+.krow + .krow { margin-top: calc(var(--u) * 1); }
+.krow button { flex: 0 0 9.1%; padding: 0; min-height: calc(var(--u) * 7.6); font-size: calc(var(--u) * 3.2); background: rgba(255,255,255,.16); }
+.krow button + button { margin-left: .9%; }
+.krow button.space { flex-basis: 39.1%; background: rgba(255,255,255,.24); font-size: calc(var(--u) * 2.6); }
+.krow button.del { flex-basis: 19.1%; background: rgba(255,255,255,.3); font-size: calc(var(--u) * 2.6); }
+.krow button.next { flex-basis: 29.1%; background: var(--brand); font-size: calc(var(--u) * 2.4); padding: 0 calc(var(--u) * 1.2); line-height: 1.15; }
+.consent { font-size: calc(var(--u) * 2.3); opacity: .85; margin: calc(var(--u) * 1.4) 0 0; flex: none; line-height: 1.35; }
+
 /* ----- Màn hình dọc (app.js thêm lớp "portrait" vào thẻ html) ----- */
 .portrait .banner { font-size: calc(var(--u) * 2); letter-spacing: 0; }
 .portrait .wideonly { display: none; }
@@ -244,6 +265,13 @@ button:disabled { opacity: .45; }
 .portrait .clock { font-size: calc(var(--u) * 22); }
 .portrait .stagebtns { flex-wrap: wrap; }
 .portrait .stagebtns button { flex: 1 0 auto; margin-bottom: calc(var(--u) * 1.4); }
+
+.portrait .ownerbtns button.ok { order: -1; flex: 1 0 100%; margin: 0 0 calc(var(--u) * 1.6); }
+.portrait .krow button { min-height: calc(var(--u) * 8.6); }
+.portrait .choices { flex-direction: column; align-items: stretch; width: 100%; }
+.portrait .choices button { min-width: 0; }
+.portrait .choices button.ok { order: -1; margin: 0 0 calc(var(--u) * 2); }
+.portrait .choices > * + * { margin-left: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .pulse { animation: none; }

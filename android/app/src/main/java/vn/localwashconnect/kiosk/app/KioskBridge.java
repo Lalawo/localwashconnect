@@ -35,7 +35,8 @@ public final class KioskBridge {
         return s.toString();
     }
 
-    @JavascriptInterface public String select(String packageId, String optionCodesJson, String method, String plate, String phone) {
+    /** ownerName: họ tên chủ xe khi khách điền ở màn hình thông tin chủ xe, "" nếu không có. Giao diện luôn gọi đủ 6 tham số. */
+    @JavascriptInterface public String select(String packageId, String optionCodesJson, String method, String plate, String phone, String ownerName) {
         Agent a = agent();
         if (a == null) return "no_agent";
         List<String> opts = new ArrayList<>();
@@ -43,7 +44,7 @@ public final class KioskBridge {
             JSONArray arr = new JSONArray(optionCodesJson == null ? "[]" : optionCodesJson);
             for (int i = 0; i < arr.length(); i++) opts.add(arr.getString(i));
         } catch (Exception ignored) { }
-        String err = a.select(packageId, opts, method, plate, phone);
+        String err = a.select(packageId, opts, method, plate, phone, ownerName);
         return err == null ? "" : err;
     }
 
@@ -133,10 +134,14 @@ public final class KioskBridge {
             case "relock": activity.relock(); break;
             case "restart": app.restartAgent(); break;
             case "end_session": err = a.staffEndSession(); break;
-            case "sim_anpr":
-                if (a.backend() instanceof vn.localwashconnect.kiosk.core.DemoBackend)
-                    ((vn.localwashconnect.kiosk.core.DemoBackend) a.backend()).simulateDetection("51K12345", "Anh N*** V** A");
-                else return "Chỉ dùng được ở chế độ thử";
+            case "sim_anpr":          // khách quen
+            case "sim_anpr_new":      // xe chưa đăng ký
+            case "sim_anpr_unsure":   // camera đọc không chắc chắn
+                if (!(a.backend() instanceof vn.localwashconnect.kiosk.core.DemoBackend)) return "Chỉ dùng được ở chế độ thử";
+                vn.localwashconnect.kiosk.core.DemoBackend demo = (vn.localwashconnect.kiosk.core.DemoBackend) a.backend();
+                if ("sim_anpr".equals(action)) demo.simulateDetection("51K12345", false);
+                else if ("sim_anpr_new".equals(action)) demo.simulateDetection("30A99999", false);
+                else demo.simulateDetection("51K12845", true);
                 break;
             case "sim_fault": if (sim != null) sim.injectFault(205); break;
             case "sim_estop_on": if (sim != null) sim.setEstop(true); break;

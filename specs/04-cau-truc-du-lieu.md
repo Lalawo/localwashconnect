@@ -57,6 +57,7 @@ Ví dụ rút gọn của `GET /device/config` cho một khu vực có cả hai 
     { "id": "BASIC", "name": "Rửa tự động cơ bản", "price": 50000, "programId": 1, "workflowCode": "WF-AUTO-001",
       "options": [ { "code": "UNDERBODY", "name": "Rửa gầm", "price": 20000, "bit": 0 } ] }
   ],
+  "ownerInfo": "optional",
   "payment": {
     "methods": ["vietqr", "momo", "zalopay", "vnpay", "cash"],
     "cash": { "staff": true, "acceptor": true },
@@ -89,7 +90,8 @@ Một phiên là một bản ghi JSON, lưu SQLite trước mỗi lần đổi t
     "washModel": "SELF_WASH", "workflowCode": "WF-SELF-001", "workflowVersion": 1,
     "method": "cash", "visitId": "1203", "visitCode": "WC1203",
     "cashInserted": 30000, "paidAmount": 30000, "paidMethod": "cash",
-    "plateNumber": "51K12345", "plateSource": "anpr",
+    "plateNumber": "51K12345", "plateSource": "anpr", "anprEventId": "8f0c...-uuid",
+    "ownerName": "NGUYEN VAN AN", "customerPhone": "0901234567",
     "stages": [
       { "sequenceNo": 1, "stageCode": "PRE_RINSE", "stageName": "Xịt nước", "controlType": "TIMER_DEVICE", "deviceFunction": "WATER",
         "targetSeconds": 30, "minSeconds": 10, "warningBeforeSeconds": 5, "autoComplete": true, "autoAdvance": true,
@@ -140,5 +142,18 @@ Giao diện chỉ đọc một bản JSON (mỗi 0,5 giây) và gửi lại ý �
 }
 ```
 
-Ý định giao diện gửi cho Agent: chọn gói (`select`), đổi cách trả (`changeMethod`), hủy (`cancel`), bắt đầu tự rửa (`selfStart`), xong công đoạn (`stageDone`), tạm dừng (`stagePause`), tiếp tục (`stageResume`), yêu cầu dừng máy (`softStop`), đánh giá (`rate`).
+Khi camera vừa đọc biển số (chưa dùng cho lượt nào), trạng thái có thêm:
+
+```json
+{
+  "ownerInfo": "optional",
+  "detected": { "id": "8f0c...-uuid", "plateNumber": "30A99999", "displayPlate": "30A-999.99",
+                "needsConfirmation": false, "registered": false, "customerName": null }
+}
+```
+
+`registered` = biển đã đăng ký trên WashConnect (khi đó `customerName` là tên đã che, ví dụ "NGUYEN V. A."). Giao diện dùng `id` để
+mỗi lần đọc chỉ tự chuyển màn hình một lần.
+
+Ý định giao diện gửi cho Agent: chọn gói (`select`, kèm biển số, số điện thoại và họ tên chủ xe nếu có), đổi cách trả (`changeMethod`), hủy (`cancel`), bắt đầu tự rửa (`selfStart`), xong công đoạn (`stageDone`), tạm dừng (`stagePause`), tiếp tục (`stageResume`), yêu cầu dừng máy (`softStop`), đánh giá (`rate`).
 Giao diện không tự đếm giờ và không tự quyết định gì về tiền hay thiết bị.

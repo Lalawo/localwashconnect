@@ -21,11 +21,21 @@ Mỗi kiosk phục vụ một khu vực rửa. Khu vực đó được WashConne
 
 | # | Bước | Ai làm | Hệ thống làm gì | Lượt rửa trên WashConnect |
 | --- | --- | --- | --- | --- |
-| 1 | Xe đến, **nhận diện biển số** | Camera | Camera đọc biển số, gửi về máy chủ. Kiosk hỏi máy chủ 3 giây một lần và hiện "Xin chào" kèm biển số | chưa có |
+| 1 | Xe đến, **nhận diện biển số** | Camera | Camera đọc biển số, gửi về máy chủ. Kiosk hỏi máy chủ 3 giây một lần. Đọc được biển số thì kiosk **tự chuyển sang bước tiếp theo**, khách không phải chạm để bắt đầu và **không phải nhập biển số** | chưa có |
+| 1a | Xác nhận biển số (chỉ khi camera đọc không chắc chắn) | Khách | Máy chủ báo `needsConfirmation`: kiosk hỏi "Biển số xe của quý khách là ...?". Một chạm **Đúng**, hoặc **Sửa** nếu camera đọc sai | chưa có |
+| 1b | **Điền thông tin chủ xe** (chỉ khi biển số chưa đăng ký) | Khách | Biển số không khớp xe nào trên WashConnect: kiosk mời điền họ tên chủ xe và số điện thoại. Máy chủ tạo khách và xe khi tạo lượt. Khách quen (biển đã đăng ký) thì bỏ qua bước này, kiosk chào bằng tên đã che | chưa có |
 | 2 | **Chọn hình thức rửa** | Khách | Tự rửa hoặc Rửa tự động. Bỏ qua bước này nếu khu vực chỉ có một hình thức | chưa có |
 | 3 | **Chọn gói** | Khách | Chỉ hiện các gói của hình thức đã chọn, kèm danh sách công đoạn và thời gian lấy từ quy trình của gói | chưa có |
-| 4 | **Xác nhận biển số**, số điện thoại | Khách | Biển số camera đọc được điền sẵn, khách sửa được hoặc bỏ qua | chưa có |
+| 4 | Biển số, số điện thoại (chỉ khi camera **không** đọc được) | Khách | Không có biển số từ camera (trạm không có camera, camera hỏng, mất mạng): khách tự nhập hoặc bỏ qua, như trước | chưa có |
 | 5 | **Trả tiền** | Khách | Kiosk tạo lượt. Khách quét mã QR (VietQR, MoMo, ZaloPay, VNPay) hoặc trả **tiền mặt**. Chỉ đi tiếp khi **máy chủ** báo đã trả | `waiting`, chưa trả rồi đã trả |
+
+Thông tin chủ xe:
+
+- Bắt buộc hay được bỏ qua là cấu hình của WashConnect (`ownerInfo`: tắt, không bắt buộc, bắt buộc). Máy chủ chưa hỗ trợ lưu thông tin chủ xe thì kiosk không hỏi, để không thu dữ liệu mà không lưu được.
+- Họ tên gõ chữ in hoa không dấu (như trên thẻ ngân hàng), số điện thoại di động 10 số bắt đầu bằng 0.
+- Màn hình ghi rõ trạm lưu họ tên, số điện thoại và biển số để hỗ trợ và hoàn tiền khi cần. Khách bấm **Đồng ý và tiếp tục** là đồng ý.
+- Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách.
+- Khi bắt buộc mà khách nhập tay một biển số chưa đăng ký (trạm không có camera), kiosk không biết trước. Máy chủ báo lúc tạo lượt, kiosk mời điền thông tin chủ xe rồi tạo lại lượt với gói đã chọn. Lúc đó khách chưa bị thu tiền.
 
 Khi tạo lượt, máy chủ **chụp lại quy trình** của gói (các công đoạn và số giây đã tính theo Hệ thống, Đối tác, Trạm). Lượt đang chạy giữ bản chụp đó, đổi cấu hình sau không ảnh hưởng.
 

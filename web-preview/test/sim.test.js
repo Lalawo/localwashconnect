@@ -167,6 +167,51 @@ test('WEB-03: camera đọc biển số, điền sẵn và chỉ dùng cho một
   assert.equal(r.sim.test.info().plateSource, 'manual');
 });
 
+test('WEB-06: camera đọc biển số trong bản thử: khách quen, xe chưa đăng ký, đọc chưa chắc chắn', () => {
+  const r = rig();
+  assert.equal(r.snap().ownerInfo, 'optional', 'như máy chủ thật: mặc định hỏi, cho bỏ qua');
+  r.sim.test.detectKnown();
+  let d = r.snap().detected;
+  assert.ok(d.id);
+  assert.equal(d.registered, true);
+  assert.equal(d.customerName, 'NGUYEN V. A.');
+  r.sim.test.detectNew();
+  const d2 = r.snap().detected;
+  assert.notEqual(d2.id, d.id, 'mỗi lần đọc một mã riêng');
+  assert.equal(d2.registered, false);
+  assert.equal(d2.customerName, null);
+  assert.equal(d2.displayPlate, '30A-999.99');
+  r.sim.test.detectUnsure();
+  d = r.snap().detected;
+  assert.equal(d.needsConfirmation, true);
+  assert.equal(d.plateNumber, '51K12845');
+});
+
+test('WEB-06: kiểm tra thông tin chủ xe giống Agent', () => {
+  const r = rig();
+  r.sim.test.detectNew();
+  const sel = (phone, name) => r.sim.bridge.select('BASIC', '[]', 'vietqr', '30A99999', phone, name);
+  assert.equal(sel('0912345678', 'B'), 'Họ tên chủ xe cần từ 2 đến 60 chữ cái');
+  assert.equal(sel('12345', 'TRAN BINH'), 'Số điện thoại cần đủ 10 số, bắt đầu bằng số 0');
+  assert.equal(r.snap().session, undefined, 'chưa tạo lượt');
+  r.sim.test.setOwnerInfo('required');
+  assert.equal(sel('', ''), 'Cần họ tên và số điện thoại chủ xe');
+  assert.equal(sel('0912 345 678', 'Trần Thị  Bình'), '');
+  assert.equal(r.sim.test.info().owner, 'TRAN THI BINH');
+  r.wait(1000);
+  assert.equal(r.sim.test.ownerOf('30A99999'), 'TRAN THI BINH');
+  r.sim.bridge.cancel(); r.sim.bridge.dismiss();
+  // Bắt buộc mà biển nhập tay chưa đăng ký: máy chủ trả OWNER_REQUIRED, chưa có mã thanh toán.
+  assert.equal(r.sim.bridge.select('BASIC', '[]', 'vietqr', '60A55555', '', ''), '');
+  const s = r.wait(1000).session;
+  assert.equal(s.state, 'ERROR');
+  assert.equal(s.failReason, 'OWNER_REQUIRED');
+  assert.equal(s.payment, undefined);
+  r.sim.bridge.dismiss();
+  assert.equal(r.sim.bridge.select('BASIC', '[]', 'vietqr', '', '', ''), '', 'lượt không có biển số thì không bị hỏi');
+  assert.equal(r.wait(1000).session.state, 'AWAITING_PAYMENT');
+});
+
 test('WEB-03: tạm ngưng bán và khóa PIN sau 5 lần sai', () => {
   const r = rig();
   assert.equal(r.sim.bridge.staff('0000', 'pause', ''), 'Sai mã PIN');

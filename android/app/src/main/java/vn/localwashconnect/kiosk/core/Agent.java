@@ -213,8 +213,16 @@ public final class Agent {
 
     /** plate, phone: tùy chọn, để gắn lượt rửa và credit với đúng khách. */
     public String select(String packageId, List<String> optionCodes, String method, String plate, String phone) {
+        return select(packageId, optionCodes, method, plate, phone, null);
+    }
+
+    /**
+     * ownerName: họ tên chủ xe khách vừa điền khi biển số camera đọc chưa đăng ký (OWNER-01..03).
+     * Có họ tên thì số điện thoại là bắt buộc và phải đúng; không có thì số điện thoại vẫn là tùy chọn như trước.
+     */
+    public String select(String packageId, List<String> optionCodes, String method, String plate, String phone, String ownerName) {
         try {
-            return loop.submit(() -> doSelect(packageId, optionCodes, method, normPlate(plate), normPhone(phone))).get(3, TimeUnit.SECONDS);
+            return loop.submit(() -> doSelect(packageId, optionCodes, method, normPlate(plate), phone, ownerName)).get(3, TimeUnit.SECONDS);
         } catch (Exception e) { return "Lỗi: " + e.getMessage(); }
     }
 
@@ -462,6 +470,26 @@ public final class Agent {
         return p.matches("0[0-9]{9}") ? p : null;
     }
 
+    /** Họ tên chủ xe: bỏ dấu, chữ in hoa, chỉ chữ cái và dấu cách; 2 đến 60 ký tự. Sai thì null (OWNER-03). */
+    static String normName(String n) {
+        if (n == null) return null;
+        n = java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+            .replace('đ', 'd').replace('Đ', 'D').toUpperCase(java.util.Locale.ROOT)
+            .replaceAll("[^A-Z ]", " ").replaceAll("\\s+", " ").trim();
+        return n.replace(" ", "").length() >= 2 && n.length() <= 60 ? n : null;
+    }
+
+    /** Có hỏi thông tin chủ xe không: off, optional, required. Máy chủ không nói gì thì là off (OWNER-02). */
+    String ownerInfoMode() {
+        String m = config == null ? null : J.str(config, "ownerInfo");
+        if (m == null) return "off";
+        m = m.trim().toLowerCase(java.util.Locale.ROOT);
+        return "optional".equals(m) || "required".equals(m) ? m : "off";
+    }
+
+    /** Biển số camera đọc đã đăng ký trên WashConnect chưa (máy chủ trả customer khi biển khớp một khách). */
+    private static boolean registered(JSONObject det) { return det != null && det.optJSONObject("customer") != null; }
+
     /** Khách đánh giá 1–5 sao ở màn hình rửa xong (thay khâu kiểm tra chất lượng). */
     public void rate(int stars) {
         post(() -> {
@@ -472,13 +500,27 @@ public final class Agent {
         });
     }
 
-    private String doSelect(String packageId, List<String> optionCodes, String method, String plate, String phone) {
+    private String doSelect(String packageId, List<String> optionCodes, String method, String plate, String rawPhone, String rawOwner) {
         String block = salesBlockReason();
         if (block != null) return block;
         JSONObject pkg = catalogEntry(packageId);
         if (pkg == null) return "Gói không tồn tại";
         if (method == null || method.isEmpty()) method = "vietqr";
         if (!methods().contains(method)) return "Phương thức thanh toán chưa bật";
+        String phone = normPhone(rawPhone);
+        // Thông tin chủ xe: chỉ nhận khi máy chủ có lưu (ownerInfo khác off). Có họ tên thì phải đủ và đúng cả hai.
+        String ownerMode = ownerInfoMode(), owner = null;
+        if (!"off".equals(ownerMode) && rawOwner != null && !rawOwner.trim().isEmpty()) {
+            owner = normName(rawOwner);
+            if (owner == null) return "Họ tên chủ xe cần từ 2 đến 60 chữ cái";
+            if (phone == null) return "Số điện thoại cần đủ 10 số, bắt đầu bằng số 0";
+        }
+        if ("required".equals(ownerMode) && owner == null && plate != null) {
+            // Biển camera đọc mà máy chủ đã báo chưa đăng ký: chặn ngay. Biển khách nhập tay hoặc đã sửa thì
+            // kiosk không biết, máy chủ trả OWNER_REQUIRED và giao diện mời điền rồi tạo lại lượt (OWNER-05).
+            JSONObject d = currentDetection();
+            if (d != null && !registered(d) && plate.equals(normPlate(J.str(d, "plateNumber")))) return "Cần họ tên và số điện thoại chủ xe";
+        }
         int amount = pkg.optInt("price");
         int mask = 0;
         JSONArray chosen = new JSONArray();
@@ -519,6 +561,7 @@ public final class Agent {
         }
         if (det != null) { usedAnprEventId = J.str(det, "eventId"); detection = null; }
         if (phone != null) J.put(data, "customerPhone", phone);
+        if (owner != null) { J.put(data, "ownerName", owner); J.put(data, "ownerConsent", true); }
         state = CREATING;
         stateSince = mono();
         createFailures = 0;
@@ -559,6 +602,8 @@ public final class Agent {
     private int resultScreenS(String s) {
         if (COMPLETED.equals(s)) return set.doneScreenS;
         if (FAULTED.equals(s) || ABANDONED.equals(s)) return set.failScreenS;
+        // Máy chủ đòi thông tin chủ xe: để khách kịp đọc và bấm "Điền thông tin chủ xe" (OWNER-05).
+        if (ERROR.equals(s) && data != null && "OWNER_REQUIRED".equals(J.str(data, "failReason"))) return set.failScreenS;
         return set.expiredScreenS;
     }
 
@@ -977,6 +1022,9 @@ public final class Agent {
         if (data.has("customerPhone")) J.put(body, "customerPhone", data.optString("customerPhone"));
         if (data.has("plateSource")) J.put(body, "plateSource", data.optString("plateSource"));
         if (data.has("anprEventId")) J.put(body, "anprEventId", data.optString("anprEventId"));
+        // Khách bấm "Đồng ý và tiếp tục" ở màn hình thông tin chủ xe: máy chủ tạo khách và xe nếu biển chưa đăng ký.
+        if (data.has("ownerName")) J.put(body, "owner", J.o("name", data.optString("ownerName"),
+            "phone", data.optString("customerPhone"), "consent", true));
         final String method = data.optString("method", "vietqr");
         net.execute(() -> {
             JSONObject visit = null, intent = null;
@@ -1018,6 +1066,16 @@ public final class Agent {
                     if (data.has("plateNumber")) J.put(data, "plateSource", "manual"); else data.remove("plateSource");
                     J.put(data, "createKey", sid + "-noanpr");
                     persist(state, "retry_without_anpr");
+                    nextCreateAt = 0;
+                    return;
+                }
+                if ("OWNER_INVALID".equals(fe.code) && data.has("ownerName")) {
+                    // Máy chủ không nhận thông tin chủ xe: vẫn bán cho khách, chỉ bỏ phần đăng ký
+                    data.remove("ownerName");
+                    data.remove("ownerConsent");
+                    J.put(data, "createKey", data.optString("createKey", sid) + "-noowner");
+                    persist(state, "retry_without_owner");
+                    store.audit("session", sid + " máy chủ không nhận thông tin chủ xe: " + fe.getMessage());
                     nextCreateAt = 0;
                     return;
                 }
@@ -1546,11 +1604,13 @@ public final class Agent {
         JSONObject det = sid == null ? currentDetection() : null;
         if (det != null) {
             JSONObject cust = det.optJSONObject("customer");
-            J.put(snap, "detected", J.o("plateNumber", normPlate(J.str(det, "plateNumber")),
+            J.put(snap, "detected", J.o("id", J.str(det, "eventId"), "plateNumber", normPlate(J.str(det, "plateNumber")),
                 "displayPlate", det.optString("displayPlate", det.optString("plateNumber")),
                 "needsConfirmation", det.optBoolean("needsConfirmation"),
+                "registered", cust != null,
                 "customerName", cust == null ? null : J.str(cust, "displayName")));
         }
+        J.put(snap, "ownerInfo", ownerInfoMode());
         if (sid != null) {
             boolean self = isSelf();
             JSONObject s = J.o("id", sid, "state", recovering ? "RECOVERING" : state,

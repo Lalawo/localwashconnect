@@ -36,6 +36,13 @@ public final class DemoBackend implements Backend {
     private final Map<String, JSONObject> stageOverrides = new HashMap<>();
 
     private JSONObject detection;
+    /** Có hỏi thông tin chủ xe không (off, optional, required). null = giả máy chủ đời cũ, không có trường này. */
+    public volatile String ownerInfo = "optional";
+    /** Kiểm thử: máy chủ từ chối mọi thông tin chủ xe (OWNER_INVALID). */
+    public volatile boolean rejectOwner = false;
+    /** Xe đã đăng ký: biển số (chỉ chữ và số) -> họ tên chủ xe. Biển 51K12345 là khách quen có sẵn để thử. */
+    private final Map<String, String> owners = new HashMap<>();
+    { owners.put("51K12345", "NGUYEN VAN AN"); }
     private final java.util.ArrayDeque<JSONObject> commands = new java.util.ArrayDeque<>();
     public boolean anprSupported = true;
     public JSONObject lastCreateBody;
@@ -48,14 +55,46 @@ public final class DemoBackend implements Backend {
 
     private void net() throws ApiException { if (offline) throw ApiException.network("Giả lập mất mạng"); }
 
-    /** CHẾ ĐỘ THỬ: giả lập camera vừa đọc được một biển số ở làn này. */
+    /** CHẾ ĐỘ THỬ: giả lập camera vừa đọc được một biển số ở làn này, với tên khách cho trước (null = chưa đăng ký). */
     public synchronized void simulateDetection(String plate, String customerName) {
+        detect(plate, customerName, false);
+    }
+
+    /** CHẾ ĐỘ THỬ: camera đọc một biển số; khách quen hay xe lạ tra theo danh sách xe đã đăng ký của máy chủ giả. */
+    public synchronized void simulateDetection(String plate, boolean needsConfirmation) {
+        String owner = owners.get(plate);
+        detect(plate, owner == null ? null : maskName(owner), needsConfirmation);
+    }
+
+    private void detect(String plate, String customerName, boolean needsConfirmation) {
         try {
             detection = new JSONObject().put("eventId", java.util.UUID.randomUUID().toString()).put("plateNumber", plate)
-                .put("displayPlate", plate).put("confidence", 96).put("capturedAt", iso(System.currentTimeMillis()))
-                .put("direction", "entry").put("needsConfirmation", false);
-            if (customerName != null) detection.put("customer", new JSONObject().put("id", 1).put("displayName", customerName).put("tier", "member"));
+                .put("displayPlate", displayPlate(plate)).put("confidence", needsConfirmation ? 72 : 96)
+                .put("capturedAt", iso(System.currentTimeMillis()))
+                .put("direction", "entry").put("needsConfirmation", needsConfirmation)
+                .put("vehicle", customerName == null ? JSONObject.NULL : new JSONObject().put("id", 7).put("vehicleType", "car"))
+                .put("customer", customerName == null ? JSONObject.NULL
+                    : new JSONObject().put("id", "1").put("displayName", customerName).put("tier", "member").put("phoneMasked", "090****567"));
         } catch (JSONException ignored) { }
+    }
+
+    /** Họ tên chủ xe đã đăng ký với biển số này, hoặc null. */
+    public synchronized String ownerOf(String plate) { return owners.get(plate); }
+
+    /** "NGUYEN VAN AN" -> "NGUYEN V. A." (giống máy chủ thật: kiosk không bao giờ thấy tên đầy đủ). */
+    static String maskName(String name) {
+        String[] w = name.trim().split("\\s+");
+        StringBuilder b = new StringBuilder(w[0]);
+        for (int i = 1; i < w.length; i++) if (!w[i].isEmpty()) b.append(' ').append(Character.toUpperCase(w[i].charAt(0))).append('.');
+        return b.toString();
+    }
+
+    /** "51K12345" -> "51K-123.45", "30A9999" -> "30A-9999" (như máy chủ thật). */
+    static String displayPlate(String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{2}[A-Z]{1,2})(\\d{4,5})$").matcher(key == null ? "" : key);
+        if (!m.matches()) return key;
+        String t = m.group(2);
+        return m.group(1) + "-" + (t.length() == 5 ? t.substring(0, 3) + "." + t.substring(3) : t);
     }
 
     @Override public synchronized JSONObject getLatestPlate(int maxAgeSeconds) throws ApiException {
@@ -200,6 +239,7 @@ public final class DemoBackend implements Backend {
             }
             JSONArray methods = new JSONArray().put("vietqr").put("momo").put("zalopay").put("vnpay");
             if (cashMethod) methods.put("cash");
+            if (ownerInfo != null) c.put("ownerInfo", ownerInfo);
             return c.put("washModel", "AUTOMATIC_WASH")
                 .put("bay", new JSONObject().put("id", 1).put("name", "Khu rửa 1").put("type", "AUTOMATIC_BAY"))
                 .put("workflows", workflows())
@@ -253,6 +293,26 @@ public final class DemoBackend implements Backend {
             for (JSONObject v : visits.values()) if (key.equals(v.optString("_key"))) return v;
             lastCreateBody = body;
             if (!saleEnabled) throw new ApiException("Trạm đang tạm ngưng bán", 409, "SALES_DISABLED");
+            // Biển số của lượt: biển camera đọc nếu khách giữ nguyên, nếu không thì biển khách nhập.
+            String anprId = J.str(body, "anprEventId");
+            String plate = J.str(body, "plateNumber");
+            if (anprId != null && detection != null && anprId.equals(detection.optString("eventId")) && !"anpr_corrected".equals(body.optString("plateSource")))
+                plate = detection.optString("plateNumber");
+            plate = plate == null ? null : plate.toUpperCase().replaceAll("[^A-Z0-9]", "");
+            // Thông tin chủ xe (OWNER-01..03): kiểm tra như máy chủ thật, đăng ký xe khi biển chưa có chủ.
+            JSONObject owner = body.optJSONObject("owner");
+            if (owner != null) {
+                if (rejectOwner) throw new ApiException("Máy chủ không nhận thông tin chủ xe", 422, "OWNER_INVALID");
+                String name = J.str(owner, "name"), phone = J.str(owner, "phone");
+                if (name == null || !name.matches("[A-Z ]{2,60}") || phone == null || !phone.matches("0[0-9]{9}") || !owner.optBoolean("consent"))
+                    throw new ApiException("Thông tin chủ xe không hợp lệ", 422, "OWNER_INVALID");
+            }
+            if (plate != null && plate.length() < 2) plate = null;
+            boolean known = plate != null && owners.containsKey(plate);
+            // Như máy chủ thật (19c5fea): mọi lượt có biển số chưa đăng ký, kể cả biển khách nhập tay. Lượt không có biển thì không sao.
+            if ("required".equals(ownerInfo) && plate != null && !known && owner == null)
+                throw new ApiException("Biển số chưa đăng ký: cần nhập tên và số điện thoại chủ xe", 422, "OWNER_REQUIRED");
+            if (owner != null && plate != null && !known && !"off".equals(ownerInfo)) owners.put(plate, owner.getString("name"));
             if (body.has("anprEventId")) detection = null; // biển số đã gắn với lượt
             String id = Integer.toString(nextId++);
             int amount = body.getInt("expectedAmount");

@@ -1,0 +1,246 @@
+'use strict';
+// Chạy đúng file giao diện của ứng dụng (app.js) trên bộ giả lập, với một DOM giả tối giản, rồi bấm như khách.
+// Kiểm cách các màn hình nối với nhau khi camera đọc biển số. Mã yêu cầu lấy từ specs/02-yeu-cau.md:
+// WEB-06, ANPR-06, ANPR-07, OWNER-01, OWNER-02, OWNER-05.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { createSim } = require('../sim.js');
+
+const APP_JS = fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'ui', 'app.js'), 'utf8');
+
+function fakeEl() {
+  const set = new Set();
+  return {
+    innerHTML: '', textContent: '', onclick: null, listeners: {},
+    style: { setProperty() {} },
+    classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; }
+  };
+}
+
+function uiRig(options) {
+  const clock = { t: Date.UTC(2026, 0, 1, 1) };
+  const sim = createSim({ now: () => clock.t });
+  if (options && options.ownerInfo) sim.test.setOwnerInfo(options.ownerInfo);
+  // Ghi lại mỗi lần giao diện gọi select: cầu nối Android chỉ nhận đúng 6 tham số.
+  const calls = [];
+  const realSelect = sim.bridge.select;
+  sim.bridge.select = function () { calls.push(Array.prototype.slice.call(arguments)); return realSelect.apply(this, arguments); };
+  const els = {};
+  const document = {
+    getElementById: (id) => els[id] || (els[id] = fakeEl()),
+    documentElement: fakeEl(),
+    addEventListener() {}
+  };
+  const ctx = { document, console, setTimeout: () => 0, clearTimeout() {}, innerWidth: 1280, innerHeight: 800, Kiosk: sim.bridge };
+  ctx.window = ctx;
+  ctx.addEventListener = () => {};
+  vm.runInNewContext(APP_JS, ctx);
+  const main = document.getElementById('main');
+
+  const refresh = () => ctx.KioskUI.refresh();
+  const html = () => main.innerHTML;
+  const text = () => html().replace(/<br>/g, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
+  /** Các phần tử bấm được đang hiện: [{act, id, disabled}] */
+  const buttons = () => {
+    const out = [];
+    const re = /<(\w+)([^>]*\sdata-act="([^"]+)"[^>]*)>/g;
+    let m;
+    while ((m = re.exec(html()))) {
+      const id = /\sdata-id="([^"]*)"/.exec(m[2]);
+      out.push({ act: m[3], id: id ? id[1] : null, disabled: /\sdisabled(\s|$|=)/.test(m[2]) });
+    }
+    return out;
+  };
+  const has = (act, id) => buttons().some((b) => b.act === act && (id === undefined || b.id === id));
+  const enabled = (act) => buttons().some((b) => b.act === act && !b.disabled);
+  const click = (act, id) => {
+    const b = buttons().find((x) => x.act === act && (id === undefined || x.id === id));
+    assert.ok(b, 'không thấy nút ' + act + (id !== undefined ? ' ' + id : '') + ' trên màn hình: ' + text().slice(0, 200));
+    assert.ok(!b.disabled, 'nút ' + act + ' đang khóa');
+    main.listeners.click({ target: { closest: () => ({ getAttribute: (n) => (n === 'data-act' ? act : n === 'data-id' ? b.id : null) }) } });
+  };
+  const type = (act, s) => { for (const c of s) click(act, c === ' ' ? 'SP' : c); };
+  const wait = (ms) => { clock.t += ms; refresh(); };
+  const toast = () => document.getElementById('toast').textContent;
+  return { sim, clock, refresh, html, text, buttons, has, enabled, click, type, wait, toast, calls };
+}
+
+/** Từ màn hình chọn hình thức (hoặc chọn gói) bấm tới lúc tạo lượt. */
+function choosePackageAndPay(r, model, pkgId) {
+  if (r.has('model')) r.click('model', model || 'AUTOMATIC_WASH');
+  r.click('pkg', pkgId || 'BASIC');
+  r.click('toContact');
+}
+
+test('WEB-06, ANPR-06: khách quen, camera đọc biển số thì tự chuyển bước, không hỏi nhập biển số', () => {
+  const r = uiRig();
+  assert.ok(r.has('start'), 'đang ở màn hình chờ');
+  assert.equal(r.sim.test.detectKnown(), '');
+  r.refresh();
+  assert.ok(!r.has('start'), 'đã rời màn hình chờ mà khách không phải chạm');
+  assert.ok(r.has('model'), 'sang chọn hình thức rửa');
+  assert.match(r.text(), /51K-123\.45/);
+  assert.match(r.text(), /Xin chào NGUYEN V\. A\./);
+  assert.ok(!/NGUYEN VAN AN/.test(r.html()), 'không hiện họ tên đầy đủ');
+  choosePackageAndPay(r);
+  assert.ok(!r.has('field'), 'không có bước nhập biển số');
+  assert.equal(r.sim.test.info().session, 'CREATING');
+  assert.equal(r.sim.test.info().plateSource, 'anpr');
+  assert.equal(r.sim.test.info().plateNumber, '51K12345');
+  assert.equal(r.sim.test.info().owner, null, 'khách quen không gửi thông tin chủ xe');
+  assert.deepEqual(r.calls.map((c) => c.length), [6]);
+  r.wait(1000);
+  assert.ok(r.has('cancel'), 'tới màn hình trả tiền');
+});
+
+test('WEB-06, OWNER-01: xe chưa đăng ký, khách điền thông tin chủ xe rồi chọn gói, trả tiền', () => {
+  const r = uiRig();
+  r.sim.test.detectNew();
+  r.refresh();
+  assert.ok(r.has('ownerOk'), 'màn hình thông tin chủ xe');
+  assert.match(r.text(), /Xe 30A-999\.99 chưa đăng ký với trạm/);
+  assert.match(r.text(), /đồng ý để trạm lưu họ tên, số điện thoại và biển số xe/);
+  assert.ok(r.has('ownerSkip'), 'không bắt buộc thì có nút Bỏ qua');
+  assert.ok(!r.enabled('ownerOk'), 'chưa điền thì chưa bấm được');
+  r.type('okey', 'TRAN  THI BINH');
+  assert.match(r.text(), /TRAN THI BINH/, 'không có hai dấu cách liền nhau');
+  r.click('ofield', 'phone');
+  r.type('okey', '091234567');
+  assert.ok(!r.enabled('ownerOk'), 'số điện thoại chưa đủ 10 số');
+  r.type('okey', '8');
+  r.click('ownerOk');
+  assert.ok(r.has('model'), 'sang chọn hình thức rửa');
+  assert.match(r.text(), /30A-999\.99/);
+  choosePackageAndPay(r, 'SELF_WASH', 'SELF_BASIC');
+  const info = r.sim.test.info();
+  assert.equal(info.session, 'CREATING');
+  assert.equal(info.plateSource, 'anpr');
+  assert.equal(info.owner, 'TRAN THI BINH');
+  assert.deepEqual(r.calls[0].slice(3), ['30A99999', '0912345678', 'TRAN THI BINH']);
+  r.wait(1000);
+  assert.equal(r.sim.test.ownerOf('30A99999'), 'TRAN THI BINH', 'máy chủ đã đăng ký xe');
+});
+
+test('WEB-06, OWNER-01: khách bấm Bỏ qua thì vẫn mua được, không gửi thông tin chủ xe', () => {
+  const r = uiRig();
+  r.sim.test.detectNew();
+  r.refresh();
+  r.click('ownerSkip');
+  choosePackageAndPay(r);
+  assert.equal(r.sim.test.info().session, 'CREATING');
+  assert.equal(r.sim.test.info().owner, null);
+  assert.equal(r.calls[0][5], '');
+});
+
+test('WEB-06, ANPR-07: camera đọc chưa chắc chắn, khách xác nhận bằng một chạm', () => {
+  const r = uiRig();
+  r.sim.test.detectUnsure();
+  r.refresh();
+  assert.ok(r.has('plateYes') && r.has('plateNo'), 'hỏi xác nhận biển số');
+  assert.match(r.text(), /51K-128\.45/);
+  r.click('plateYes');
+  assert.ok(r.has('ownerOk'), 'biển chưa đăng ký nên hỏi thông tin chủ xe');
+  r.click('ownerSkip');
+  choosePackageAndPay(r);
+  assert.equal(r.sim.test.info().plateSource, 'anpr');
+});
+
+test('WEB-06, ANPR-07: camera đọc sai, khách sửa biển số', () => {
+  const r = uiRig();
+  r.sim.test.detectUnsure();
+  r.refresh();
+  r.click('plateNo');
+  assert.match(r.text(), /Sửa biển số xe/);
+  r.click('key', 'DEL');
+  r.click('key', '6');
+  r.click('plateFixDone');
+  assert.ok(r.has('ownerOk'), 'biển đã sửa: chưa biết đăng ký chưa nên mời điền');
+  assert.match(r.text(), /Thông tin chủ xe 51K-128\.46/);
+  r.click('ownerSkip');
+  choosePackageAndPay(r);
+  assert.equal(r.sim.test.info().plateSource, 'anpr_corrected');
+  assert.equal(r.sim.test.info().plateNumber, '51K12846');
+});
+
+test('WEB-06: không có camera thì khách chạm để bắt đầu và nhập biển số như trước', () => {
+  const r = uiRig();
+  r.click('start');
+  choosePackageAndPay(r);
+  assert.ok(r.has('field', 'plate'), 'có bước nhập biển số và số điện thoại');
+  r.type('key', '30A12345');
+  r.click('pay');
+  assert.equal(r.sim.test.info().plateSource, 'manual');
+  assert.equal(r.sim.test.info().plateNumber, '30A12345');
+});
+
+test('WEB-06: camera đọc được biển số khi khách đang chọn gói thì gắn vào, bỏ bước nhập biển số', () => {
+  const r = uiRig();
+  r.click('start');
+  r.click('model', 'AUTOMATIC_WASH');
+  r.sim.test.detectKnown();
+  r.refresh();
+  assert.ok(r.has('pkg'), 'vẫn ở màn hình chọn gói, không bị nhảy màn hình');
+  assert.match(r.text(), /Xin chào NGUYEN V\. A\./);
+  r.click('pkg', 'BASIC');
+  r.click('toContact');
+  assert.equal(r.sim.test.info().session, 'CREATING');
+  assert.equal(r.sim.test.info().plateSource, 'anpr');
+});
+
+test('WEB-06: khách quay lại màn hình chờ thì không tự chuyển bước lại với cùng lần đọc', () => {
+  const r = uiRig();
+  r.sim.test.detectNew();
+  r.refresh();
+  r.click('ownerBack');
+  r.refresh();
+  assert.ok(r.has('start'), 'ở lại màn hình chờ');
+  assert.match(r.text(), /30A-999\.99/, 'màn hình chờ vẫn chào kèm biển số');
+  r.click('start');
+  assert.ok(r.has('ownerOk'), 'chạm để bắt đầu thì dùng lại biển số camera đã đọc');
+});
+
+test('WEB-06, OWNER-02: bắt buộc thì không có nút Bỏ qua', () => {
+  const r = uiRig({ ownerInfo: 'required' });
+  r.sim.test.detectNew();
+  r.refresh();
+  assert.ok(r.has('ownerOk'));
+  assert.ok(!r.has('ownerSkip'));
+});
+
+test('WEB-06, OWNER-02: tắt thì không hỏi thông tin chủ xe', () => {
+  const r = uiRig({ ownerInfo: 'off' });
+  r.sim.test.detectNew();
+  r.refresh();
+  assert.ok(r.has('model'), 'sang thẳng chọn hình thức rửa');
+  choosePackageAndPay(r);
+  assert.equal(r.sim.test.info().owner, null);
+});
+
+test('WEB-06, OWNER-05: bắt buộc, khách nhập tay biển số chưa đăng ký thì điền thông tin rồi tạo lại lượt', () => {
+  const r = uiRig({ ownerInfo: 'required' });
+  r.click('start');
+  choosePackageAndPay(r, 'AUTOMATIC_WASH', 'STANDARD');
+  r.type('key', '60A55555');
+  r.click('pay');
+  r.wait(1000);
+  assert.match(r.text(), /Cần thông tin chủ xe/);
+  assert.match(r.text(), /chưa bị trừ tiền/);
+  r.click('ownerRetry');
+  r.refresh();
+  assert.ok(r.has('ownerOk'), 'màn hình thông tin chủ xe');
+  assert.ok(!r.has('ownerSkip'), 'máy chủ bắt buộc nên không bỏ qua được');
+  r.type('okey', 'VO THI HOA');
+  r.click('ofield', 'phone');
+  r.type('okey', '0933333333');
+  r.click('ownerOk');
+  assert.equal(r.sim.test.info().session, 'CREATING', 'tạo lại lượt ngay, không phải chọn lại gói');
+  r.wait(1000);
+  assert.equal(r.sim.test.info().session, 'AWAITING_PAYMENT');
+  assert.equal(JSON.parse(r.sim.bridge.snapshot()).session.packageName, 'Tiêu chuẩn', 'giữ nguyên gói đã chọn');
+  assert.equal(r.sim.test.ownerOf('60A55555'), 'VO THI HOA');
+  assert.ok(r.calls.every((c) => c.length === 6), 'mọi lần gọi select đều đủ 6 tham số');
+});
