@@ -13,6 +13,8 @@ public final class PlcSimulator implements RegisterIo {
     };
 
     private final double speed;
+    /** Tốc độ riêng cho giai đoạn xe vào vị trí, để khách kịp đọc hướng dẫn Tiến/Dừng khi chạy thử. */
+    private final double positioningSpeed;
     private final int[] hr = new int[8];
     private final int[] ir = new int[RegisterDriver.IR_COUNT];
     private int lastSeq = 0;
@@ -23,7 +25,11 @@ public final class PlcSimulator implements RegisterIo {
     private int washes = 0;
     private long lastTick = System.currentTimeMillis();
 
-    public PlcSimulator(double speed) { this.speed = speed; ir[0] = MachineStatus.READY; }
+    public PlcSimulator(double speed) { this(speed, speed); }
+
+    public PlcSimulator(double speed, double positioningSpeed) {
+        this.speed = speed; this.positioningSpeed = positioningSpeed; ir[0] = MachineStatus.READY;
+    }
 
     private synchronized void advance() {
         long now = System.currentTimeMillis();
@@ -85,11 +91,10 @@ public final class PlcSimulator implements RegisterIo {
     private void finishWash() { washes++; ir[1] = 0; ir[2] = 0; setState(MachineStatus.DONE); }
 
     private void tick(long dtMs) {
-        double dt = dtMs / 1000.0 * speed;
         hbT += dtMs / 1000.0;
         if (hbT >= 1) { hbT = 0; ir[RegisterDriver.IR_HB_PLC] = (ir[RegisterDriver.IR_HB_PLC] + 1) & 0xffff; }
-        phaseT += dt;
         int st = ir[0];
+        phaseT += dtMs / 1000.0 * (st == MachineStatus.WAITING_POSITION ? positioningSpeed : speed);
         if (st == MachineStatus.WAITING_POSITION && !carNeverArrives) {
             if (phaseT > 3) ir[3] = 1;
             if (phaseT > 7) ir[3] = 2;

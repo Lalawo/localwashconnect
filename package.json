@@ -1,6 +1,14 @@
 {
-  "name": "localwashconnect-tools",
+  "name": "localwashconnect",
+  "version": "0.1.0",
   "private": true,
-  "description": "Công cụ thử nghiệm cho kiosk localwashconnect (máy rửa giả Modbus TCP)",
-  "scripts": { "plc-sim": "node tools/plc-simulator.js" }
+  "description": "Kiosk localwashconnect: bản thử trên web (máy chủ và máy rửa giả lập) và công cụ thử nghiệm",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node web-preview/server.js",
+    "test": "node --test web-preview/test/sim.test.js web-preview/test/server.test.js",
+    "export-web": "node web-preview/server.js --export web-preview/dist",
+    "plc-sim": "node tools/plc-simulator.js"
+  }
 }

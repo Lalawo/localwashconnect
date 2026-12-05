@@ -12,7 +12,7 @@ Dự án này làm theo hướng **đặc tả trước, mã sau**. Thư mục n
 ## Quy tắc làm việc
 
 1. Muốn đổi hành vi: **sửa đặc tả trước** (thêm hoặc sửa một yêu cầu có mã, ví dụ `ANPR-02`).
-2. Viết hoặc sửa kiểm thử, ghi mã yêu cầu trong chú thích của kiểm thử.
+2. Viết hoặc sửa kiểm thử, ghi mã yêu cầu trong chú thích hoặc tên của kiểm thử.
 3. Sửa mã cho tới khi kiểm thử đạt.
 4. `node tools/check-spec-coverage.js` (chạy tự động trên GitHub) báo lỗi nếu có yêu cầu đánh dấu "tự động" mà không có kiểm thử nào nhắc tới.
 
@@ -21,6 +21,7 @@ Dự án này làm theo hướng **đặc tả trước, mã sau**. Thư mục n
 | Tầng | Ở đâu | Vai trò |
 | --- | --- | --- |
 | Giao diện cảm ứng | `android/app/src/main/assets/ui` | Hiển thị, nhận thao tác của khách |
+| Bản thử trên web | `web-preview/` | Cùng giao diện, chạy trong trình duyệt với máy chủ và máy rửa giả lập, để xem và bấm thử |
 | Agent tại máy | `android/.../kiosk/core` | Máy trạng thái lượt rửa, lưu SQLite, nói chuyện với máy rửa và máy chủ |
 | Máy rửa | PLC hoặc module relay, qua Modbus TCP | Chạy chương trình rửa, giữ an toàn |
 | Máy chủ | repo `Lalawo/Washconnect`, nhóm `/api/device/*` | Giá, lượt rửa, xác nhận tiền, ANPR, credit, lệnh từ xa |

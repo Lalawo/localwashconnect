@@ -29,6 +29,9 @@ Làm lần lượt từ Bước 1 đến Bước 6. Bước 1 đến 3 làm đư
    Bạn sẽ thấy hướng dẫn tiến xe, đồng hồ rửa, rồi "Rửa xong".
 
 Dải màu cam "CHẾ ĐỘ THỬ" luôn hiện ở trên cùng khi đang chạy thử. Khi nối máy chủ thật, nút giả lập tiền về biến mất hoàn toàn.
+Mã QR ở chế độ thử chỉ là chữ mẫu: quét bằng app ngân hàng sẽ không ra lệnh trả tiền, nên không ai mất tiền vì quét nhầm.
+
+Muốn xem trước các màn hình mà chưa có thiết bị: dùng bản thử trên web, xem [CHAY-THU-TREN-WEB.md](CHAY-THU-TREN-WEB.md).
 
 ## Bước 4. Nối với WashConnect thật
 

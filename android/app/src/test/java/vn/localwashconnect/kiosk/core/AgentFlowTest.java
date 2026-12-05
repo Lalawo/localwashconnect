@@ -1,6 +1,7 @@
 package vn.localwashconnect.kiosk.core;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -81,7 +82,10 @@ public class AgentFlowTest {
         waitFor("chờ trả tiền", 3000, () -> Agent.AWAITING_PAYMENT.equals(state(r.agent)));
         JSONObject s = r.agent.snapshot().optJSONObject("session");
         assertEquals(90000, s.optInt("amount"));
-        assertTrue(s.optJSONObject("payment").optString("qrString").startsWith("000201"));
+        // PAY-08: ở chế độ thử, mã QR chỉ là chữ mẫu, không phải mã chuyển khoản VietQR thật.
+        String demoQr = s.optJSONObject("payment").optString("qrString");
+        assertTrue(demoQr, demoQr.startsWith(DemoBackend.DEMO_QR_PREFIX));
+        assertFalse(demoQr, demoQr.startsWith("000201"));
 
         // Kiosk KHÔNG tự coi là đã trả: chờ thêm vẫn là AWAITING_PAYMENT
         Thread.sleep(400);

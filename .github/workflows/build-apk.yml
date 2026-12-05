@@ -23,8 +23,15 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Đối chiếu đặc tả với kiểm thử
         run: node tools/check-spec-coverage.js
+
+      - name: Kiểm thử bản thử trên web
+        run: npm test
 
       - name: Chuẩn bị khóa ký ứng dụng
         env:

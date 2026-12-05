@@ -1,6 +1,6 @@
 # Yêu cầu và tiêu chí nghiệm thu
 
-Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`, nhắc mã yêu cầu trong chú thích) hoặc `tay` (kiểm trên thiết bị thật theo hướng dẫn).
+Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test` hoặc `web-preview/test`, nhắc mã yêu cầu trong chú thích hoặc tên kiểm thử) hoặc `tay` (kiểm trên thiết bị thật hoặc xem bằng mắt theo hướng dẫn).
 
 ## Nhận diện biển số (ANPR)
 
@@ -30,6 +30,7 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | PAY-05 | Khách bấm Hủy khi chưa trả thì lượt bị hủy, không trừ tiền | Phiên chuyển CANCELLED | tự động |
 | PAY-06 | Mã VietQR đúng chuẩn, có số tiền và nội dung cố định | Mã kiểm tra CRC đúng; chứa số tiền và nội dung | tự động |
 | PAY-07 | Chỉ ở chế độ thử mới có nút giả lập tiền về; nối máy rửa thật thì nút này đòi PIN | Máy chủ thật: không có nút | tay |
+| PAY-08 | Ở chế độ thử, mã QR trên màn hình không được là mã chuyển khoản thật, để không ai quét nhầm mà mất tiền | Mã QR thử chỉ là chữ mẫu mang dòng "CHE DO THU", không theo chuẩn VietQR | tự động |
 
 ## Rửa xe
 
@@ -60,3 +61,14 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | OPS-02 | Lệnh từ xa `pause_sales`, `resume_sales` có hiệu lực và được báo lại máy chủ | Gửi lệnh tạm ngưng thì kiosk ngừng bán và báo `verified` | tự động |
 | OPS-03 | Nhân viên xóa lỗi máy từ menu để mở bán lại | Sau khi xóa lỗi, kiosk mở bán | tự động |
 | OPS-04 | Bật thiết bị là vào kiosk; khách không thoát ra Android được | Thử trên thiết bị theo Bước 6 của hướng dẫn | tay |
+
+## Giao diện và bản thử trên web
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| UI-01 | Giao diện vừa màn hình ngang lẫn dọc, từ điện thoại tới màn hình kiosk, không nút nào bị cắt | Xem ảnh chụp ở 1280×800, 1920×1080, 800×1280, 1080×1920 và 390×844 | tay |
+| UI-02 | Ứng dụng chạy được từ Android 8: không gọi lệnh chỉ có ở Android mới hơn khi chưa kiểm tra phiên bản; giao diện không dùng tính năng mà WebView đời cũ chưa có (flex gap, inset, min/max/clamp) | Biên dịch được với thư viện Android 8 (API 26), trừ các chỗ đã kiểm tra phiên bản; thử trên thiết bị Android 8 đến 10 | tay |
+| WEB-01 | Bản thử trên web dùng đúng các file giao diện của ứng dụng Android, chỉ thay cầu nối sang phần Java bằng bộ giả lập. Bộ giả lập không nằm trong APK | Trang thử nạp `sim.js` trước `app.js`; các file giao diện máy chủ trả về giống hệt file trong APK | tự động |
+| WEB-02 | Bản thử trên web ghi rõ trên màn hình là giả lập, không gọi máy chủ WashConnect và không bao giờ hiện mã chuyển khoản thật | Trạng thái có `webPreview`; mã QR của cả 4 cách trả tiền chỉ là chữ mẫu "CHE DO THU" | tự động |
+| WEB-03 | Bộ giả lập trên web đi đúng các nhánh của quy trình: trả tiền rồi rửa xong, QR hết hạn, hủy, máy lỗi, dừng khẩn, xe không vào vị trí, camera đọc biển số, tạm ngưng bán | Mỗi nhánh có một kiểm thử chạy bằng Node | tự động |
+| WEB-04 | Máy chủ web của bản thử không cần cài thêm gói nào, nghe ở cổng lấy từ biến `PORT` (mặc định 3000), có `/healthz`, và không phục vụ file nào ngoài giao diện | `/healthz` trả 200; đường dẫn lạ hoặc cố leo ra ngoài thư mục trả 404 | tự động |

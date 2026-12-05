@@ -78,7 +78,7 @@ public final class DemoBackend implements Backend {
                 .put("payment", new JSONObject()
                     .put("methods", new JSONArray().put("vietqr").put("momo").put("zalopay").put("vnpay"))
                     .put("qrExpiresSeconds", qrSeconds).put("autoConfirm", true)
-                    .put("bankAccount", new JSONObject().put("bankBin", "970436").put("bankName", "Vietcombank")
+                    .put("bankAccount", new JSONObject().put("bankBin", "000000").put("bankName", "Ngân hàng mẫu (chế độ thử)")
                         .put("accountNumber", "0000000000").put("accountName", "TRAM THU WASHCONNECT")));
         } catch (JSONException e) { throw new ApiException(e.getMessage(), 500, null); }
     }
@@ -90,13 +90,14 @@ public final class DemoBackend implements Backend {
         } catch (JSONException e) { throw new ApiException(e.getMessage(), 500, null); }
     }
 
+    /** Chữ nằm trong mã QR ở chế độ thử: KHÔNG phải mã chuyển khoản, quét bằng app ngân hàng sẽ không ra lệnh trả tiền. */
+    public static final String DEMO_QR_PREFIX = "CHE DO THU - KHONG PHAI MA THANH TOAN";
+
     private JSONObject qr(String method, String visitId, int amount, long expires) throws JSONException {
         String content = "WC" + visitId;
-        String qr = "vietqr".equals(method)
-            ? VietQr.build("970436", "0000000000", amount, content)
-            : "DEMO-" + method.toUpperCase() + "-" + visitId + "-" + amount;
+        String qr = DEMO_QR_PREFIX + " | " + method.toUpperCase() + " | " + content + " | " + amount + " VND";
         return new JSONObject().put("method", method).put("transferContent", content).put("amount", amount)
-            .put("qrString", qr).put("expiresAt", iso(expires)).put("bankName", "Vietcombank")
+            .put("qrString", qr).put("expiresAt", iso(expires)).put("bankName", "Ngân hàng mẫu (chế độ thử)")
             .put("accountNumber", "0000000000").put("accountName", "TRAM THU WASHCONNECT");
     }
 

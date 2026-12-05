@@ -151,7 +151,7 @@ public final class KioskApp extends Application {
                 c.resetCoil = toInt(p.getString("ioResetCoil", "-1"), -1);
                 driver = new ModbusIoDriver(c, LOG);
             } else {
-                simulator = new PlcSimulator(4);
+                simulator = new PlcSimulator(4, 1); // rửa nhanh gấp 4, riêng lúc xe vào vị trí chạy đúng thời gian thật
                 driver = new RegisterDriver("simulator", simulator, 200, 3000, 6000, LOG);
             }
 

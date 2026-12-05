@@ -4,6 +4,7 @@ Phần mềm kiosk Android đặt tại máy rửa xe tự động, kết nối 
 Khách tự chọn gói rửa trên màn hình cảm ứng, quét mã trả tiền (VietQR, MoMo, ZaloPay, VNPay), máy tự rửa.
 
 - **Đặc tả (nguồn sự thật, làm theo spec-driven development):** xem [specs/](specs/README.md)
+- **Chạy thử trên web (không cần thiết bị, không cần máy rửa):** xem [docs/CHAY-THU-TREN-WEB.md](docs/CHAY-THU-TREN-WEB.md)
 - **Cài lên thiết bị:** xem [docs/HUONG-DAN-CAI-DAT.md](docs/HUONG-DAN-CAI-DAT.md)
 - **Nối với máy rửa (cho kỹ thuật viên PLC):** xem [docs/BANG-THANH-GHI-PLC.md](docs/BANG-THANH-GHI-PLC.md)
 - **File cài đặt (APK):** trang [Releases](../../releases/latest), GitHub tự đóng gói mỗi lần cập nhật mã.
@@ -33,7 +34,9 @@ android/app/src/main/java/vn/localwashconnect/kiosk/
     PlcSimulator.java     Máy rửa giả lập
     ModbusTcpClient.java  Modbus TCP
   app/    Phần Android: màn hình, chế độ kiosk, tự mở khi bật máy, SQLite
-android/app/src/main/assets/ui/   Giao diện cảm ứng (HTML/CSS/JS)
+android/app/src/main/assets/ui/   Giao diện cảm ứng (HTML/CSS/JS), dùng chung cho ứng dụng và bản thử trên web
+web-preview/server.js             Máy chủ web của bản thử (npm start, cổng 3000)
+web-preview/sim.js                Bộ giả lập máy chủ và máy rửa cho bản thử trên web, không nằm trong APK
 tools/plc-simulator.js            Máy rửa giả nói Modbus TCP, chạy trên máy tính để thử qua mạng LAN
 ```
 
@@ -45,7 +48,9 @@ Phần còn lại của kiosk không đổi.
 ## Kiểm thử
 
 ```
-cd android && gradle testReleaseUnitTest
+cd android && gradle testReleaseUnitTest     # lõi kiosk (Java)
+npm test                                     # bản thử trên web (Node)
+node tools/check-spec-coverage.js            # mọi yêu cầu "tự động" đều có kiểm thử
 ```
 
 Các kịch bản được kiểm: trả tiền rồi rửa xong; đổi ví rồi hủy; QR hết hạn; máy lỗi giữa chừng; khách không vào vị trí;
