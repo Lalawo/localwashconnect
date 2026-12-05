@@ -35,8 +35,18 @@ public final class KioskBridge {
         return s.toString();
     }
 
-    /** ownerName: họ tên chủ xe khi khách điền ở màn hình thông tin chủ xe, "" nếu không có. Giao diện luôn gọi đủ 6 tham số. */
+    /** Bản cũ 6 tham số, giữ cho giao diện đời trước. */
     @JavascriptInterface public String select(String packageId, String optionCodesJson, String method, String plate, String phone, String ownerName) {
+        return select(packageId, optionCodesJson, method, plate, phone, ownerName, "");
+    }
+
+    /**
+     * ownerName: họ tên chủ xe khi khách điền ở màn hình thông tin chủ xe, "" nếu không có.
+     * vehicleType: loại xe khách chọn (motorcycle, car, commercial), "" nếu trạm chỉ bán một loại.
+     * Giao diện luôn gọi đủ 7 tham số: WebView chọn hàm Java theo số tham số.
+     */
+    @JavascriptInterface public String select(String packageId, String optionCodesJson, String method, String plate, String phone, String ownerName,
+                                              String vehicleType) {
         Agent a = agent();
         if (a == null) return "no_agent";
         List<String> opts = new ArrayList<>();
@@ -44,7 +54,7 @@ public final class KioskBridge {
             JSONArray arr = new JSONArray(optionCodesJson == null ? "[]" : optionCodesJson);
             for (int i = 0; i < arr.length(); i++) opts.add(arr.getString(i));
         } catch (Exception ignored) { }
-        String err = a.select(packageId, opts, method, plate, phone, ownerName);
+        String err = a.select(packageId, opts, method, plate, phone, ownerName, vehicleType);
         return err == null ? "" : err;
     }
 

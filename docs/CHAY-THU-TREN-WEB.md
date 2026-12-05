@@ -60,11 +60,13 @@ Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc 
 | Nhân viên xác nhận xong công đoạn trên WashConnect | Tự rửa: kiosk sang công đoạn sau như khi khách bấm |
 | Nhân viên gia hạn công đoạn thêm 30 giây | Tự rửa: đồng hồ dài thêm 30 giây |
 | Tua nhanh tới cuối chu trình rửa | Rửa tự động: khỏi chờ, tới ngay màn hình rửa xong và đánh giá sao |
+| Rửa xong xe chưa ra / Xe đã ra khỏi khu rửa | Rửa tự động: rửa xong mà xe còn trong khoang thì màn hình mời lái xe ra, hết màn hình cảm ơn thì kiosk báo "Xe phía trước đang ra khỏi khu rửa" và chưa bán lượt mới. Bấm **Xe đã ra khỏi khu rửa** thì kiosk ghi giờ xe ra và mở bán lại |
 | Máy báo lỗi | Đang rửa mà máy lỗi: kiosk xin lỗi, ghi nhận tiền để hoàn hoặc rửa lại, rồi ngừng bán |
 | Bấm nút dừng khẩn / Nhả nút dừng khẩn | Kiosk ngừng bán cho tới khi nhả nút **và** xóa lỗi máy |
 | Xe không vào vị trí | Khách trả tiền nhưng không lái xe vào: lượt bị bỏ, tiền được giữ cho khách (bản thử chờ 20 giây thay vì 5 phút) |
 | Xóa lỗi máy | Việc nhân viên làm sau khi xử lý xong sự cố |
 | Cả Tự rửa và Rửa tự động / Chỉ Tự rửa / Chỉ Rửa tự động | Trạm chỉ bán một hình thức thì kiosk bỏ qua bước chọn hình thức |
+| Chỉ ô tô / Xe máy và ô tô / Xe máy, ô tô, xe tải và xe khách | Trạm rửa nhiều loại xe thì kiosk hỏi "Xe của quý khách là loại nào?" và chỉ hiện gói, giá của loại xe đó. Bản thử: xe máy chỉ có tự rửa, giá 15.000 đ và 25.000 đ; xe tải, xe khách giá gấp đôi ô tô |
 | Mở menu nhân viên | Menu nhân viên như trên thiết bị, mã PIN của bản thử là `1234`. Đang có lượt tự rửa thì có nút **Kết thúc lượt tự rửa đang chạy** |
 
 ## Cách 1: chạy trên Vibe Hosting (Nhân Hòa)

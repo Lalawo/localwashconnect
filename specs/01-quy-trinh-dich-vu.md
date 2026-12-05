@@ -24,8 +24,9 @@ Mỗi kiosk phục vụ một khu vực rửa. Khu vực đó được WashConne
 | 1 | Xe đến, **nhận diện biển số** | Camera | Camera đọc biển số, gửi về máy chủ. Kiosk hỏi máy chủ 3 giây một lần. Đọc được biển số thì kiosk **tự chuyển sang bước tiếp theo**, khách không phải chạm để bắt đầu và **không phải nhập biển số** | chưa có |
 | 1a | Xác nhận biển số (chỉ khi camera đọc không chắc chắn) | Khách | Máy chủ báo `needsConfirmation`: kiosk hỏi "Biển số xe của quý khách là ...?". Một chạm **Đúng**, hoặc **Sửa** nếu camera đọc sai | chưa có |
 | 1b | **Điền thông tin chủ xe** (chỉ khi biển số chưa đăng ký) | Khách | Biển số không khớp xe nào trên WashConnect: kiosk mời điền họ tên chủ xe và số điện thoại. Máy chủ tạo khách và xe khi tạo lượt. Khách quen (biển đã đăng ký) thì bỏ qua bước này, kiosk chào bằng tên đã che | chưa có |
-| 2 | **Chọn hình thức rửa** | Khách | Tự rửa hoặc Rửa tự động. Bỏ qua bước này nếu khu vực chỉ có một hình thức | chưa có |
-| 3 | **Chọn gói** | Khách | Chỉ hiện các gói của hình thức đã chọn, kèm danh sách công đoạn và thời gian lấy từ quy trình của gói | chưa có |
+| 1c | **Chọn loại xe** (chỉ khi trạm rửa nhiều loại xe) | Khách | Trạm bán cho xe máy, ô tô, xe tải và xe khách (cấu hình `kiosk.vehicleTypes` trên WashConnect), mỗi loại một bảng giá: kiosk hỏi "Xe của quý khách là loại nào?". Xe đã đăng ký thì máy chủ biết loại xe, kiosk không hỏi | chưa có |
+| 2 | **Chọn hình thức rửa** | Khách | Tự rửa hoặc Rửa tự động. Bỏ qua bước này nếu khu vực chỉ có một hình thức, hoặc loại xe chỉ có một hình thức (ví dụ xe máy chỉ tự rửa) | chưa có |
+| 3 | **Chọn gói** | Khách | Chỉ hiện các gói của hình thức và loại xe đã chọn, với giá của loại xe đó, kèm danh sách công đoạn và thời gian lấy từ quy trình của gói | chưa có |
 | 4 | Biển số, số điện thoại (chỉ khi camera **không** đọc được) | Khách | Không có biển số từ camera (trạm không có camera, camera hỏng, mất mạng): khách tự nhập hoặc bỏ qua, như trước | chưa có |
 | 5 | **Trả tiền** | Khách | Kiosk tạo lượt. Khách quét mã QR (VietQR, MoMo, ZaloPay, VNPay) hoặc trả **tiền mặt**. Chỉ đi tiếp khi **máy chủ** báo đã trả | `waiting`, chưa trả rồi đã trả |
 
@@ -37,7 +38,7 @@ Thông tin chủ xe:
 - Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách.
 - Khi bắt buộc mà khách nhập tay một biển số chưa đăng ký (trạm không có camera), kiosk không biết trước. Máy chủ báo lúc tạo lượt, kiosk tự chuyển sang màn hình điền thông tin chủ xe rồi tạo lại lượt với gói đã chọn. Lúc đó khách chưa bị thu tiền.
 
-Khi tạo lượt, máy chủ **chụp lại quy trình** của gói (các công đoạn và số giây đã tính theo Hệ thống, Đối tác, Trạm). Lượt đang chạy giữ bản chụp đó, đổi cấu hình sau không ảnh hưởng.
+Khi tạo lượt, kiosk gửi kèm loại xe để máy chủ tính đúng bảng giá. Máy chủ **chụp lại quy trình** của gói (các công đoạn và số giây đã tính theo Hệ thống, Đối tác, Trạm). Lượt đang chạy giữ bản chụp đó, đổi cấu hình sau không ảnh hưởng.
 
 ### Tiền mặt (bật trong cấu hình của WashConnect)
 
@@ -121,3 +122,20 @@ Tự rửa:       CREATING -> AWAITING_PAYMENT -> PAID -> SELF_READY  -> WASHING
 ## Dữ liệu cá nhân
 
 Kiosk chỉ nhận tên và số điện thoại **đã che bớt** từ máy chủ. Biển số và số điện thoại khách nhập chỉ lưu trong phiên trên thiết bị và gửi lên máy chủ.
+
+## Đối chiếu với quy trình vận hành 8 bước (bản chủ trạm gửi ngày 05/12/2026)
+
+Mỗi kiosk đặt tại một khu vực rửa, nên bước "phân khu vực rửa" là chính khu vực của kiosk. Phần quản trị (bảng dữ liệu, trang
+Super Admin, Đối tác, Nhân viên trạm, hàng đợi, hoàn tiền) là việc của WashConnect, không nằm trong kiosk.
+
+| Bước của quy trình | Kiosk làm gì | Bước ở tài liệu này |
+| --- | --- | --- |
+| 01 Xe đến | Camera đọc biển số, kiosk tự rời màn hình chờ | 1 |
+| 02 Nhận diện biển số, tra khách, xe, lịch sử | Máy chủ tra và trả về khách quen (tên đã che), loại xe. Biển chưa đăng ký thì **bắt buộc điền** họ tên, số điện thoại chủ xe (tài liệu cho phép tiếp tục như khách vãng lai, nhưng chủ trạm đã chọn bắt buộc) | 1, 1a, 1b, 1c |
+| 03 Chọn hình thức rửa | Tự rửa hoặc Rửa tự động, chỉ hiện hình thức có gói cho loại xe | 2 |
+| 04 Dịch vụ và thanh toán | Chọn gói, trả bằng QR hoặc tiền mặt. Chỉ máy chủ xác nhận đã trả (PENDING, PROCESSING, PAID, FAILED, REFUNDED là trạng thái của WashConnect) | 3, 4, 5 |
+| 05 Phân khu vực rửa | Khu vực của chính kiosk. Máy đang bận hoặc xe trước chưa ra thì kiosk chưa bán | Bố trí tại trạm, WASH-05, EXIT-01 |
+| 06A Tự rửa 5 bước | Đếm giờ từng công đoạn theo quy trình WashConnect gửi, bật tắt nước và xà phòng, khách bấm xong công đoạn thủ công | Nhánh B |
+| 06B Rửa tự động | Đưa xe vào vị trí, các công đoạn của máy. Chỉ đánh dấu xong công đoạn khi máy báo (AUTO-04) | Nhánh A |
+| 07 Hoàn tất | Màn hình cảm ơn, đánh giá sao | A3, A4, B |
+| 08 Xe ra | Rửa tự động: chờ máy báo xe rời khoang, gửi giờ xe ra thật về WashConnect, rồi mới bán lượt mới. Tự rửa: giờ xe ra lấy từ camera cổng ra nếu có | A3 |

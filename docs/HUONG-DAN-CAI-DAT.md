@@ -119,6 +119,15 @@ Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đ
 Thử khi chưa có camera: ở chế độ thử (Địa chỉ máy chủ = `demo`), vào menu nhân viên, bấm **Camera: khách quen 51K-123.45**,
 **Camera: xe chưa đăng ký 30A-999.99** hoặc **Camera đọc chưa rõ 51K-128.45**, rồi đóng menu để xem kiosk tự chuyển bước.
 
+## Bước 5c. Trạm rửa nhiều loại xe (không bắt buộc)
+
+Mặc định WashConnect chỉ bán gói cho **ô tô**. Trạm rửa cả xe máy, hoặc xe tải và xe khách, thì khai báo trong cấu hình thiết bị
+trên WashConnect, mục `kiosk`, trường `vehicleTypes`, ví dụ `["motorcycle", "car"]` (xe máy và ô tô). Giá của từng loại xe đặt ở
+bảng giá dịch vụ của WashConnect.
+
+Khi đó kiosk hỏi khách **"Xe của quý khách là loại nào?"** rồi chỉ hiện hình thức và gói bán cho loại xe đó, với giá của loại xe đó.
+Xe đã đăng ký thì WashConnect biết loại xe, kiosk không hỏi lại. Trạm chỉ bán một loại xe thì không có bước này.
+
 ## Bước 6. Khóa thiết bị thành kiosk
 
 **Tự mở khi bật máy:** bấm nút Home của thiết bị, Android hỏi chọn ứng dụng màn hình chính, chọn **LocalWashConnect** và **Luôn luôn**.
@@ -161,6 +170,7 @@ Từ đó bật máy lên là vào thẳng kiosk.
 | Máy đang dừng khẩn cấp | Có người bấm nút đỏ | Kiểm tra an toàn, nhả nút đỏ, rồi Xóa lỗi máy |
 | Tạm ngưng nhận thanh toán | Mất Internet, không xác nhận được tiền | Kiểm tra Wi-Fi/4G. Kiosk tự bán lại khi có mạng |
 | Tạm ngưng phục vụ | Nhân viên hoặc quản trị đã tạm ngưng | Mở bán lại ở menu nhân viên hoặc trên WashConnect |
+| Xe phía trước đang ra khỏi khu rửa | Rửa tự động: máy đã rửa xong nhưng xe chưa rời khoang (máy còn báo HOÀN TẤT) | Mời xe ra. Kiosk tự bán lại khi máy báo sẵn sàng. Xe đã ra mà vẫn báo vậy thì kiểm tra cảm biến xe của máy |
 | Trạm chưa có gói rửa nào dùng được với thiết bị này | Gói trên WashConnect cần chức năng chưa nối vào kiosk (ví dụ tự rửa mà chưa khai báo relay nước) | Kiểm tra mục 3 trong Cài đặt kết nối, hoặc quy trình của gói trên WashConnect |
 
 ## Khi khách đã trả tiền mà không rửa được

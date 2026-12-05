@@ -67,6 +67,9 @@ public final class Agent {
     private String configVersion;
     private JSONObject pendingConfig;
     private JSONArray catalog = new JSONArray();   // các gói bán được, đã gắn hình thức và công đoạn để hiển thị
+    private JSONArray vehicleTypes = new JSONArray();
+    /** Loại xe theo hợp đồng API của WashConnect, theo thứ tự hiện cho khách. */
+    static final String[] VEHICLE_TYPES = {"motorcycle", "car", "commercial"};
     private JSONArray models = new JSONArray();    // các hình thức rửa đang bán
     private boolean selfCapable = false;
     private boolean saleEnabledServer = true;
@@ -226,8 +229,17 @@ public final class Agent {
      * Có họ tên thì số điện thoại là bắt buộc và phải đúng; không có thì số điện thoại vẫn là tùy chọn như trước.
      */
     public String select(String packageId, List<String> optionCodes, String method, String plate, String phone, String ownerName) {
+        return select(packageId, optionCodes, method, plate, phone, ownerName, null);
+    }
+
+    /**
+     * vehicleType: loại xe khách chọn (motorcycle, car, commercial) khi trạm bán gói cho nhiều loại xe (VEH-01).
+     * Cùng một mã gói có giá riêng cho từng loại xe. null: loại đầu tiên trong cấu hình, như máy chủ mặc định.
+     */
+    public String select(String packageId, List<String> optionCodes, String method, String plate, String phone, String ownerName, String vehicleType) {
         try {
-            return loop.submit(() -> doSelect(packageId, optionCodes, method, normPlate(plate), phone, ownerName)).get(3, TimeUnit.SECONDS);
+            String vt = vehicleType == null || vehicleType.trim().isEmpty() ? null : vehicleType.trim();
+            return loop.submit(() -> doSelect(packageId, optionCodes, method, normPlate(plate), phone, ownerName, vt)).get(3, TimeUnit.SECONDS);
         } catch (Exception e) { return "Lỗi: " + e.getMessage(); }
     }
 
@@ -443,14 +455,22 @@ public final class Agent {
             if (!ms.contains(model)) ms.add(model);
         }
         ms.sort((a, b) -> a.equals(b) ? 0 : SELF_WASH.equals(a) ? -1 : 1); // Tự rửa đứng trước
+        // Các loại xe có gói bán được, theo thứ tự cố định (VEH-01). Máy chủ đời cũ không ghi loại xe: danh sách rỗng.
+        JSONArray vts = new JSONArray();
+        for (String t : VEHICLE_TYPES)
+            for (int i = 0; i < out.length(); i++) if (t.equals(J.str(out.optJSONObject(i), "vehicleType"))) { vts.put(t); break; }
+        vehicleTypes = vts;
         catalog = out;
         models = new JSONArray(ms);
         selfCapable = ms.contains(SELF_WASH);
     }
 
-    private JSONObject catalogEntry(String id) {
-        for (int i = 0; i < catalog.length(); i++)
-            if (id != null && id.equals(String.valueOf(catalog.optJSONObject(i).opt("id")))) return catalog.optJSONObject(i);
+    /** Gói theo mã và loại xe. Cùng mã gói lặp lại cho mỗi loại xe; vt null thì lấy gói đầu tiên (loại xe đầu trong cấu hình). */
+    private JSONObject catalogEntry(String id, String vt) {
+        for (int i = 0; i < catalog.length(); i++) {
+            JSONObject e = catalog.optJSONObject(i);
+            if (id != null && id.equals(String.valueOf(e.opt("id"))) && (vt == null || vt.equals(J.str(e, "vehicleType")))) return e;
+        }
         return null;
     }
 
@@ -505,11 +525,12 @@ public final class Agent {
         });
     }
 
-    private String doSelect(String packageId, List<String> optionCodes, String method, String plate, String rawPhone, String rawOwner) {
+    private String doSelect(String packageId, List<String> optionCodes, String method, String plate, String rawPhone, String rawOwner,
+                            String vehicleType) {
         String block = salesBlockReason();
         if (block != null) return block;
-        JSONObject pkg = catalogEntry(packageId);
-        if (pkg == null) return "Gói không tồn tại";
+        JSONObject pkg = catalogEntry(packageId, vehicleType);
+        if (pkg == null) return vehicleType != null && catalogEntry(packageId, null) != null ? "Gói này không bán cho loại xe đã chọn" : "Gói không tồn tại";
         if (method == null || method.isEmpty()) method = "vietqr";
         if (!methods().contains(method)) return "Phương thức thanh toán chưa bật";
         String phone = normPhone(rawPhone);
@@ -547,6 +568,8 @@ public final class Agent {
             "programId", pkg.optInt("programId", 1), "optionsMask", mask, "optionCodes", chosen,
             "durationS", pkg.optInt("durationSeconds", 300), "steps", pkg.optJSONArray("steps"),
             "amount", amount, "method", method, "createdAt", iso(srv()), "washModel", model);
+        // Luôn gửi loại xe của gói đã chọn để máy chủ tính đúng bảng giá (giá mỗi loại xe khác nhau).
+        if (J.str(pkg, "vehicleType") != null) J.put(data, "vehicleType", J.str(pkg, "vehicleType"));
         if (wf != null) {
             // Bản chụp quy trình lấy từ cấu hình; khi máy chủ trả steps[] lúc tạo lượt thì bản của máy chủ thay thế.
             J.put(data, "workflowCode", wf.optString("code"));
@@ -1065,6 +1088,7 @@ public final class Agent {
         final JSONObject body = J.o("packageId", data.optString("packageId"), "optionCodes", data.optJSONArray("optionCodes"),
             "expectedAmount", data.optInt("amount"), "configVersion", configVersion, "localSessionId", sid);
         if (data.has("workflowCode")) J.put(body, "workflowCode", data.optString("workflowCode"));
+        if (data.has("vehicleType")) J.put(body, "vehicleType", data.optString("vehicleType"));
         if (data.has("plateNumber")) J.put(body, "plateNumber", data.optString("plateNumber"));
         if (data.has("customerPhone")) J.put(body, "customerPhone", data.optString("customerPhone"));
         if (data.has("plateSource")) J.put(body, "plateSource", data.optString("plateSource"));
@@ -1675,6 +1699,7 @@ public final class Agent {
             "bayName", bay == null ? "" : bay.optString("name"),
             "packages", catalog,
             "models", models,
+            "vehicleTypes", vehicleTypes,
             "methods", new JSONArray(methods),
             "cash", J.o("staff", methods.contains("cash") && cashStaff(), "acceptor", methods.contains("cash") && cashAcceptor()),
             "machine", machine.toJson(),
@@ -1688,7 +1713,9 @@ public final class Agent {
                 "displayPlate", det.optString("displayPlate", det.optString("plateNumber")),
                 "needsConfirmation", det.optBoolean("needsConfirmation"),
                 "registered", cust != null,
-                "customerName", cust == null ? null : J.str(cust, "displayName")));
+                "customerName", cust == null ? null : J.str(cust, "displayName"),
+                // Xe đã đăng ký thì máy chủ biết loại xe: giao diện không phải hỏi lại (VEH-02).
+                "vehicleType", det.optJSONObject("vehicle") == null ? null : J.str(det.optJSONObject("vehicle"), "vehicleType")));
         }
         J.put(snap, "ownerInfo", ownerInfoMode());
         if (sid != null) {

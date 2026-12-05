@@ -80,7 +80,8 @@ mất điện giữa lúc rửa rồi khôi phục; Modbus TCP qua mạng thật
 mất mạng, mất điện, nhân viên xác nhận hoặc gia hạn); tiền mặt qua nhân viên và qua máy nhận tiền giấy (đút thừa, hủy giữa chừng,
 tiền vào khi khe khóa); đổi cấu hình quy trình giữa lúc đang rửa; camera đọc biển số (khách quen, xe chưa đăng ký điền thông tin
 chủ xe, đọc chưa chắc chắn rồi khách sửa, máy chủ bắt buộc thông tin chủ xe); rửa tự động xong mà xe chưa ra khỏi khu rửa
-(chưa bán lượt mới, gửi giờ xe ra); máy chủ từ chối một sự kiện lạ mà hàng đợi vẫn chạy. Riêng các màn hình còn được bấm thử tự động:
+(chưa bán lượt mới, gửi giờ xe ra); máy chủ từ chối một sự kiện lạ mà hàng đợi vẫn chạy; trạm rửa nhiều loại xe (hỏi loại xe,
+chỉ hiện gói và giá của loại xe đó, xe đã đăng ký thì không hỏi). Riêng các màn hình còn được bấm thử tự động:
 `web-preview/test/ui-flow.test.js` chạy đúng file giao diện của ứng dụng trên bộ giả lập.
 
 ## API WashConnect

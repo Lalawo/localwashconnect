@@ -148,12 +148,19 @@ Khi camera vừa đọc biển số (chưa dùng cho lượt nào), trạng thá
 {
   "ownerInfo": "optional",
   "detected": { "id": "8f0c...-uuid", "plateNumber": "30A99999", "displayPlate": "30A-999.99",
-                "needsConfirmation": false, "registered": false, "customerName": null }
+                "needsConfirmation": false, "registered": false, "customerName": null, "vehicleType": null }
 }
 ```
 
-`registered` = biển đã đăng ký trên WashConnect (khi đó `customerName` là tên đã che, ví dụ "NGUYEN V. A."). Giao diện dùng `id` để
-mỗi lần đọc chỉ tự chuyển màn hình một lần.
+`registered` = biển đã đăng ký trên WashConnect (khi đó `customerName` là tên đã che, ví dụ "NGUYEN V. A.", và `vehicleType` là loại
+xe đã đăng ký). Giao diện dùng `id` để mỗi lần đọc chỉ tự chuyển màn hình một lần.
 
-Ý định giao diện gửi cho Agent: chọn gói (`select`, kèm biển số, số điện thoại và họ tên chủ xe nếu có), đổi cách trả (`changeMethod`), hủy (`cancel`), bắt đầu tự rửa (`selfStart`), xong công đoạn (`stageDone`), tạm dừng (`stagePause`), tiếp tục (`stageResume`), yêu cầu dừng máy (`softStop`), đánh giá (`rate`).
+Loại xe: `vehicleTypes` liệt kê loại xe có gói bán được, theo thứ tự `motorcycle`, `car`, `commercial` (rỗng nếu máy chủ đời cũ không
+ghi loại xe). Mỗi mục của `packages` có `vehicleType`; cùng `id` lặp lại cho mỗi loại xe với giá riêng. Có từ hai loại trở lên thì
+giao diện hỏi loại xe, lọc gói theo loại đó, và gửi loại xe khi chọn gói.
+
+Rửa tự động xong: phiên `COMPLETED` có `exitPending: true` khi máy còn giữ HOÀN TẤT (xe chưa ra), `exited: true` khi xe đã ra lúc màn
+hình cảm ơn còn hiện. Hết phiên mà xe chưa ra thì `blockReason` là `exit_pending`.
+
+Ý định giao diện gửi cho Agent: chọn gói (`select`, luôn đủ 7 tham số: gói, tùy chọn, cách trả, biển số, số điện thoại, họ tên chủ xe, loại xe), đổi cách trả (`changeMethod`), hủy (`cancel`), bắt đầu tự rửa (`selfStart`), xong công đoạn (`stageDone`), tạm dừng (`stagePause`), tiếp tục (`stageResume`), yêu cầu dừng máy (`softStop`), đánh giá (`rate`).
 Giao diện không tự đếm giờ và không tự quyết định gì về tiền hay thiết bị.

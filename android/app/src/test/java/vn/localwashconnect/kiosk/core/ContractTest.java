@@ -106,26 +106,26 @@ public class ContractTest extends AgentTestBase {
         Set<String> seenOps = new HashSet<>(), seenTypes = new HashSet<>();
         List<String> problems = new ArrayList<>();
         for (JSONObject q : reqs) {
-            String op = q.getString("op");
+            String op = q.optString("op");
             seenOps.add(op);
             JSONObject body = q.optJSONObject("body");
             switch (op) {
                 case "heartbeat": checkHeartbeat(body, problems); break;
                 case "createVisit": checkCreateVisit(body, problems); break;
                 case "events":
-                    JSONArray evs = body.getJSONArray("events");
+                    JSONArray evs = body.optJSONArray("events");
                     if (evs.length() < 1 || evs.length() > 100) problems.add("events: 1..100 sự kiện, có " + evs.length());
-                    for (int i = 0; i < evs.length(); i++) { seenTypes.add(evs.getJSONObject(i).optString("type")); checkEvent(evs.getJSONObject(i), problems); }
+                    for (int i = 0; i < evs.length(); i++) { seenTypes.add(evs.optJSONObject(i).optString("type")); checkEvent(evs.optJSONObject(i), problems); }
                     break;
                 case "cancelVisit": enumField(body, "reason", true, problems, "payment_timeout", "customer_cancelled", "machine_unavailable"); break;
                 case "paymentIntent": enumField(body, "method", false, problems, "vietqr", "momo", "zalopay", "vnpay", "cash"); break;
                 case "ackCommand":
                     enumField(body, "status", false, problems, "acknowledged", "verified", "failed", "rejected");
-                    if (body.has("message") && !body.isNull("message") && body.getString("message").length() > 500) problems.add("ack: message > 500");
+                    if (body.has("message") && !body.isNull("message") && body.optString("message").length() > 500) problems.add("ack: message > 500");
                     if (body.has("message") && body.isNull("message")) problems.add("ack: message null (máy chủ chỉ nhận chuỗi hoặc bỏ trường)");
                     break;
                 case "anprLatest":
-                    int age = body.getInt("maxAgeSeconds");
+                    int age = body.optInt("maxAgeSeconds");
                     if (age < 10 || age > 900) problems.add("anpr: maxAgeSeconds ngoài 10..900: " + age);
                     break;
                 default: problems.add("yêu cầu lạ: " + op);
@@ -149,8 +149,8 @@ public class ContractTest extends AgentTestBase {
         if (!ISO.matcher(e.optString("occurredAt")).matches()) p.add(w + "occurredAt không phải giờ ISO");
         if (e.has("visitId") && !e.isNull("visitId") && !isInt(e.opt("visitId"))) p.add(w + "visitId phải là số nguyên, đang là " + e.opt("visitId").getClass().getSimpleName());
         enumField(e, "severity", false, p, "info", "warning", "error", "critical");
-        if (e.has("errorCode") && !e.isNull("errorCode") && (!(e.opt("errorCode") instanceof String) || e.getString("errorCode").length() > 80)) p.add(w + "errorCode phải là chuỗi ≤ 80");
-        if (e.has("message") && !e.isNull("message") && (!(e.opt("message") instanceof String) || e.getString("message").length() > 500)) p.add(w + "message phải là chuỗi ≤ 500");
+        if (e.has("errorCode") && !e.isNull("errorCode") && (!(e.opt("errorCode") instanceof String) || e.optString("errorCode").length() > 80)) p.add(w + "errorCode phải là chuỗi ≤ 80");
+        if (e.has("message") && !e.isNull("message") && (!(e.opt("message") instanceof String) || e.optString("message").length() > 500)) p.add(w + "message phải là chuỗi ≤ 500");
         if (e.has("data") && !(e.opt("data") instanceof JSONObject)) p.add(w + "data phải là đối tượng (không được null)");
     }
 
@@ -161,8 +161,8 @@ public class ContractTest extends AgentTestBase {
         enumField(h, "machineState", true, p, "ready", "positioning", "washing", "completed", "error", "maintenance", "estop", "plc_offline");
         if (h.has("currentVisitId") && !h.isNull("currentVisitId") && !isInt(h.opt("currentVisitId"))) p.add(w + "currentVisitId phải là số nguyên");
         if (h.has("softwareVersion") && h.optString("softwareVersion").length() > 80) p.add(w + "softwareVersion > 80");
-        if (h.has("uptimeSeconds") && (!(h.opt("uptimeSeconds") instanceof Number) || h.getLong("uptimeSeconds") < 0)) p.add(w + "uptimeSeconds");
-        if (h.has("outboxPending") && (!(h.opt("outboxPending") instanceof Number) || h.getLong("outboxPending") < 0)) p.add(w + "outboxPending");
+        if (h.has("uptimeSeconds") && (!(h.opt("uptimeSeconds") instanceof Number) || h.optLong("uptimeSeconds") < 0)) p.add(w + "uptimeSeconds");
+        if (h.has("outboxPending") && (!(h.opt("outboxPending") instanceof Number) || h.optLong("outboxPending") < 0)) p.add(w + "outboxPending");
         if (h.has("metrics") && !(h.opt("metrics") instanceof JSONObject)) p.add(w + "metrics phải là đối tượng");
         if (h.has("sentAt") && !ISO.matcher(h.optString("sentAt")).matches()) p.add(w + "sentAt không phải giờ ISO");
     }
@@ -214,14 +214,14 @@ public class ContractTest extends AgentTestBase {
 
     private static void nullableString(JSONObject o, String k, int max, List<String> p, String w) {
         if (!o.has(k) || o.isNull(k)) return;
-        if (!(o.opt(k) instanceof String) || o.getString(k).length() > max) p.add(w + k + " phải là chuỗi ≤ " + max);
+        if (!(o.opt(k) instanceof String) || o.optString(k).length() > max) p.add(w + k + " phải là chuỗi ≤ " + max);
     }
 
     /** .optional() của zod: được bỏ trường nhưng không được gửi null. */
     private static void optionalString(JSONObject o, String k, int max, List<String> p, String w) {
         if (!o.has(k)) return;
         if (o.isNull(k)) { p.add(w + k + " không được null (bỏ trường nếu không có)"); return; }
-        if (!(o.opt(k) instanceof String) || o.getString(k).length() > max) p.add(w + k + " phải là chuỗi ≤ " + max);
+        if (!(o.opt(k) instanceof String) || o.optString(k).length() > max) p.add(w + k + " phải là chuỗi ≤ " + max);
     }
 
     /** zod object mặc định bỏ qua trường lạ, nhưng trường lạ thường là gõ sai tên: báo để xem lại. */

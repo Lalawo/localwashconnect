@@ -231,6 +231,12 @@
     var METHODS = ['vietqr', 'momo', 'zalopay', 'vnpay', 'cash'];
     var CASH = { staff: true, acceptor: true };
     var modelsOn = [SELF, AUTO];   // trạm thử bán cả hai hình thức; bảng "Tình huống thử" đổi được
+    // Loại xe trạm phục vụ, như cấu hình kiosk.vehicleTypes của WashConnect (mặc định chỉ ô tô). Mỗi loại xe có bảng giá riêng:
+    // xe máy chỉ có tự rửa và rẻ hơn, xe tải, xe khách giá gấp đôi.
+    var VEHICLE_ORDER = ['motorcycle', 'car', 'commercial'];
+    var VEHICLE_NAMES = { motorcycle: 'xe máy', car: 'ô tô', commercial: 'xe tải, xe khách' };
+    var MOTO_PRICES = { SELF_BASIC: 15000, SELF_PLUS: 25000 };
+    var vehicleTypesOn = ['car'];
 
     var m = { state: 'ready', errorCode: 0, estop: false, t0: now(), plan: null, noCar: false, holdCar: false, test: false, fn: null };
     var s = null;           // lượt đang diễn ra
@@ -240,6 +246,7 @@
     // Thông tin chủ xe: máy chủ thật mặc định "required" (bắt buộc). owners: biển số đã đăng ký và họ tên chủ xe (như bảng xe của máy chủ).
     var ownerInfo = 'required';
     var owners = { '51K12345': 'NGUYEN VAN AN' };
+    var vehicleOf = { '51K12345': 'car' };   // loại xe của xe đã đăng ký
     var seq = 1000;
     var history = [];
     var audit = [];
@@ -256,8 +263,32 @@
     }
     function say(text) { notice = text; noticeAt = now(); }
     function wfOf(p) { return WORKFLOWS[p.workflowCode]; }
-    function sellable() { return PACKAGES.filter(function (p) { return modelsOn.indexOf(wfOf(p).washModel) >= 0; }); }
-    function findPkg(id) { var ps = sellable(); for (var i = 0; i < ps.length; i++) if (ps[i].id === String(id)) return ps[i]; return null; }
+    /** Giá gói theo loại xe, null nếu không bán cho loại xe đó. */
+    function priceFor(p, vt) {
+      if (vt === 'motorcycle') return MOTO_PRICES[p.id] || null;
+      return vt === 'commercial' ? p.price * 2 : p.price;
+    }
+    /** Như máy chủ thật: mỗi gói một mục cho mỗi loại xe, cùng mã gói, giá theo loại xe. */
+    function sellable() {
+      var out = [];
+      vehicleTypesOn.forEach(function (vt) {
+        PACKAGES.forEach(function (p) {
+          var price = priceFor(p, vt);
+          if (price != null && modelsOn.indexOf(wfOf(p).washModel) >= 0) out.push({ p: p, vt: vt, price: price });
+        });
+      });
+      return out;
+    }
+    /** Gói theo mã và loại xe; không nói loại xe thì lấy loại đầu tiên, đúng như máy chủ mặc định. */
+    function findPkg(id, vt) {
+      var ps = sellable(), want = vt || vehicleTypesOn[0];
+      for (var i = 0; i < ps.length; i++) if (ps[i].p.id === String(id) && ps[i].vt === want) return ps[i];
+      return null;
+    }
+    function soldTypes() {
+      var ps = sellable();
+      return VEHICLE_ORDER.filter(function (vt) { return ps.some(function (x) { return x.vt === vt; }); });
+    }
     function normPlate(p) { p = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return p.length >= 5 && p.length <= 10 ? p : ''; }
     function normPhone(p) { p = String(p || '').replace(/\D/g, ''); return /^0\d{9}$/.test(p) ? p : ''; }
     /** Họ tên chủ xe như Agent.normName: bỏ dấu, in hoa, chỉ chữ cái và dấu cách, 2 đến 60 ký tự. Sai thì ''. */
@@ -274,10 +305,10 @@
     function isSelf() { return !!s && s.washModel === SELF; }
 
     /** Gói như giao diện nhận từ Agent: kèm hình thức, quy trình và các công đoạn để hiển thị. */
-    function catalogEntry(p) {
-      var wf = wfOf(p), total = 0;
+    function catalogEntry(offer) {
+      var p = offer.p, wf = wfOf(p), total = 0;
       var stages = washStages(wf).map(function (x) { total += x.targetSeconds; return { name: x.stageName, seconds: x.targetSeconds }; });
-      return { id: p.id, name: p.name, price: p.price, durationSeconds: total, steps: stages.map(function (x) { return x.name; }), options: p.options,
+      return { id: p.id, name: p.name, price: offer.price, vehicleType: offer.vt, durationSeconds: total, steps: stages.map(function (x) { return x.name; }), options: p.options,
         sortOrder: p.sortOrder, washModel: wf.washModel, workflowCode: wf.code, workflowName: wf.name, stages: stages, totalSeconds: total };
     }
 
@@ -378,6 +409,7 @@
         } else if (state === 'CREATING' && age >= T.creatingMs) {
           if (s.owner && s.plateNumber && !owners[s.plateNumber]) {
             owners[s.plateNumber] = s.owner;
+            vehicleOf[s.plateNumber] = s.vehicleType;
             log('Máy chủ: đăng ký xe ' + s.plateNumber + ' cho khách mới, có sự đồng ý lưu thông tin');
           }
           s.visitId = ++seq; s.visitCode = 'WC' + s.visitId;
@@ -491,13 +523,14 @@
       var o = {
         now: new Date(now()).toISOString(), demo: true, simulator: true, webPreview: true, version: 'web-thu',
         salesOpen: !s && !br, blockReason: br, stationName: 'Trạm thử Washconnect', hotline: '1900 0000', bayName: 'Khu rửa 1',
-        packages: sellable().map(catalogEntry), models: modelsOn.slice(),
+        packages: sellable().map(catalogEntry), models: modelsOn.slice(), vehicleTypes: soldTypes(),
         methods: METHODS, cash: { staff: CASH.staff, acceptor: CASH.acceptor }, machine: mach, backendOnline: true, outbox: 0
       };
       if (notice) o.notice = notice;
       o.ownerInfo = ownerMode();
       if (detected && !s) o.detected = { id: detected.id, plateNumber: detected.plateNumber, displayPlate: detected.displayPlate,
-        needsConfirmation: detected.needsConfirmation, registered: !!detected.customerName, customerName: detected.customerName };
+        needsConfirmation: detected.needsConfirmation, registered: !!detected.customerName, customerName: detected.customerName,
+        vehicleType: detected.customerName ? (vehicleOf[detected.plateNumber] || null) : null };
       var sj = sessionJson();
       if (sj) o.session = sj;
       return o;
@@ -525,11 +558,13 @@
     // ---------- Cầu nối: cùng tên hàm với KioskBridge.java ----------
     var bridge = {
       snapshot: function () { return JSON.stringify(snapshotObj()); },
-      select: function (packageId, optionCodesJson, method, plate, phone, ownerName) {
+      select: function (packageId, optionCodesJson, method, plate, phone, ownerName, vehicleType) {
         step();
         if (s) return 'session_active';
         var br = blockReason(); if (br) return br;
-        var p = findPkg(packageId); if (!p) return 'Gói không tồn tại';
+        var offer = findPkg(packageId, vehicleType || null);
+        if (!offer) return vehicleType && findPkg(packageId, null) ? 'Gói này không bán cho loại xe đã chọn' : 'Gói không tồn tại';
+        var p = offer.p;
         if (METHODS.indexOf(method) < 0) method = 'vietqr';
         // Thông tin chủ xe: cùng cách kiểm tra và cùng câu báo lỗi với Agent (OWNER-01..03).
         var mode = ownerMode(), owner = '', pn = normPhone(phone), plt = normPlate(plate);
@@ -542,13 +577,13 @@
         var wf = wfOf(p);
         var codes = []; try { codes = JSON.parse(optionCodesJson || '[]') || []; } catch (e) { codes = []; }
         codes = codes.filter(function (c) { return p.options.some(function (o) { return o.code === c; }); });
-        var amount = p.price; p.options.forEach(function (o) { if (codes.indexOf(o.code) >= 0) amount += o.price; });
+        var amount = offer.price; p.options.forEach(function (o) { if (codes.indexOf(o.code) >= 0) amount += o.price; });
         var pl = normPlate(plate), source = 'manual';
         if (detected) { source = pl && pl === detected.plateNumber ? 'anpr' : (pl ? 'anpr_corrected' : 'manual'); }
         s = {
           id: 'web-' + now(), state: 'CREATING', t0: now(), packageId: p.id, packageName: p.name, amount: amount, washModel: wf.washModel,
           workflowCode: wf.code, method: method, options: codes, plateNumber: pl, phone: normPhone(phone), plateSource: source,
-          paid: false, cashInserted: 0, owner: owner || null,
+          paid: false, cashInserted: 0, owner: owner || null, vehicleType: offer.vt,
           ownerRequired: mode === 'required' && !!pl && pl.length >= 2 && !owners[pl] && !owner
         };
         if (wf.washModel === SELF) {
@@ -560,7 +595,8 @@
           s.steps = s.plan.map(function (x) { return x[0]; });
         }
         detected = null; // một lần nhận diện chỉ dùng cho một lượt
-        log('Khách chọn gói ' + p.name + ' (' + (wf.washModel === SELF ? 'tự rửa' : 'rửa tự động') + ', quy trình ' + wf.code + '), ' + amount + ' đ, biển số ' + (pl || 'không nhập') + ' (' + source + ')' +
+        log('Khách chọn gói ' + p.name + ' (' + (wf.washModel === SELF ? 'tự rửa' : 'rửa tự động') + ', quy trình ' + wf.code + '), ' + amount + ' đ' +
+          (vehicleTypesOn.length > 1 ? ', ' + VEHICLE_NAMES[offer.vt] : '') + ', biển số ' + (pl || 'không nhập') + ' (' + source + ')' +
           (owner ? ', khách điền thông tin chủ xe' : ''));
         return '';
       },
@@ -772,6 +808,18 @@
       },
       setPaused: function (on) { paused = !!on; return ''; },
       /** Trạm bán hình thức nào: 'both', 'self' hoặc 'auto'. Một hình thức thì kiosk bỏ qua bước chọn hình thức. */
+      /** Loại xe trạm phục vụ, ví dụ ['motorcycle', 'car']. Nhiều loại thì kiosk hỏi khách loại xe trước khi chọn gói. */
+      setVehicleTypes: function (list) {
+        step();
+        if (s) return 'Đang có lượt rửa. Chờ lượt này xong rồi đổi.';
+        var l = (list || []).filter(function (x) { return VEHICLE_ORDER.indexOf(x) >= 0; });
+        vehicleTypesOn = l.length ? l : ['car'];
+        log('GIẢ LẬP: trạm phục vụ ' + vehicleTypesOn.map(function (x) { return VEHICLE_NAMES[x]; }).join(', '));
+        return '';
+      },
+      /** Thêm một xe đã đăng ký với loại xe cho trước (khách quen). */
+      registerVehicle: function (plate, name, vt) { owners[plate] = name; vehicleOf[plate] = vt; return ''; },
+      vehicleOf: function (plate) { return vehicleOf[plate] || null; },
       setModels: function (which) {
         step();
         if (s) return 'Đang có lượt rửa. Chờ lượt này xong rồi đổi.';
@@ -784,7 +832,7 @@
         return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null,
           washModel: s ? s.washModel : null, method: s ? s.method : null, cashInserted: s ? s.cashInserted : 0, gateOpen: gateOpen(),
           plateNumber: s ? s.plateNumber : null, owner: s ? s.owner : null, ownerInfo: ownerMode(),
-          holdCar: !!m.holdCar, exitPending: !!exitWait, exits: exits.length,
+          holdCar: !!m.holdCar, exitPending: !!exitWait, exits: exits.length, vehicleTypes: vehicleTypesOn.slice(), vehicleType: s ? s.vehicleType : null,
           'function': m.fn, functionLog: fnLog.slice(), strayCash: strayCash, models: modelsOn.slice() };
       }
     };
@@ -831,6 +879,8 @@
       var self = i.washModel === 'SELF_WASH';
       var which = i.models.length > 1 ? 'both' : i.models[0] === 'SELF_WASH' ? 'self' : 'auto';
       function modelBtn(id, label) { return '<button class="' + (which === id ? 'ok' : 'quiet') + '" data-t="models_' + id + '">' + (which === id ? '✓ ' : '') + label + '</button>'; }
+      var vts = i.vehicleTypes.join(','), vwhich = vts === 'car' ? 'car' : vts === 'motorcycle,car' ? 'mc' : vts === 'motorcycle,car,commercial' ? 'all' : '';
+      function vehBtn(id, label) { return '<button class="' + (vwhich === id ? 'ok' : 'quiet') + '" data-t="vehicles_' + id + '">' + (vwhich === id ? '✓ ' : '') + label + '</button>'; }
       function ownerBtn(id, label) { return '<button class="' + (i.ownerInfo === id ? 'ok' : 'quiet') + '" data-t="owner_' + id + '">' + (i.ownerInfo === id ? '✓ ' : '') + label + '</button>'; }
       panel.innerHTML = '<div class="sheet"><h2>Tình huống thử</h2>' +
         '<p class="hint">Đây là bản thử trên web: máy chủ và máy rửa đều là giả lập, không thu tiền thật. Các nút dưới đây đóng vai những việc xảy ra ngoài đời để bạn xem kiosk phản ứng thế nào.</p>' +
@@ -866,6 +916,7 @@
         (i.estop ? '<button data-t="estopOff">Nhả nút dừng khẩn</button>' : '<button class="bad" data-t="estopOn">Bấm nút dừng khẩn</button>') +
         '<button class="quiet" data-t="reset">Xóa lỗi máy</button></div>' +
         '<h3>Trạm bán hình thức nào</h3><div class="grid">' + modelBtn('both', 'Cả Tự rửa và Rửa tự động') + modelBtn('self', 'Chỉ Tự rửa') + modelBtn('auto', 'Chỉ Rửa tự động') + '</div>' +
+        '<h3>Trạm rửa loại xe nào</h3><div class="grid">' + vehBtn('car', 'Chỉ ô tô') + vehBtn('mc', 'Xe máy và ô tô (xe máy chỉ tự rửa)') + vehBtn('all', 'Xe máy, ô tô, xe tải và xe khách') + '</div>' +
         '<h3>Nhân viên</h3><div class="grid">' +
         '<button class="quiet" data-t="staff">Mở menu nhân viên (PIN ' + STAFF_PIN + ')</button>' +
         '<button class="ok" data-t="close">Đóng</button></div>' +
@@ -885,6 +936,7 @@
         : t === 'holdCarOn' ? sim.test.holdCar(true) : t === 'holdCarOff' ? sim.test.holdCar(false)
         : t === 'note20' ? sim.test.insertNote(20000) : t === 'note50' ? sim.test.insertNote(50000)
         : t.indexOf('models_') === 0 ? sim.test.setModels(t.slice(7))
+        : t.indexOf('vehicles_') === 0 ? sim.test.setVehicleTypes({ car: ['car'], mc: ['motorcycle', 'car'], all: ['motorcycle', 'car', 'commercial'] }[t.slice(9)])
         : t.indexOf('owner_') === 0 ? sim.test.setOwnerInfo(t.slice(6)) : sim.test[t]();
       if (root.KioskUI) root.KioskUI.refresh();
       if (!r && CLOSE_AFTER[t]) return close();

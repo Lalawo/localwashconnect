@@ -45,7 +45,9 @@ public final class DemoBackend implements Backend {
     public volatile boolean rejectOwner = false;
     /** Xe đã đăng ký: biển số (chỉ chữ và số) -> họ tên chủ xe. Biển 51K12345 là khách quen có sẵn để thử. */
     private final Map<String, String> owners = new HashMap<>();
-    { owners.put("51K12345", "NGUYEN VAN AN"); }
+    /** Loại xe của xe đã đăng ký (camera đọc biển thì máy chủ trả kèm). */
+    private final Map<String, String> vehicleTypesByPlate = new HashMap<>();
+    { owners.put("51K12345", "NGUYEN VAN AN"); vehicleTypesByPlate.put("51K12345", "car"); }
     private final java.util.ArrayDeque<JSONObject> commands = new java.util.ArrayDeque<>();
     public boolean anprSupported = true;
     public JSONObject lastCreateBody;
@@ -93,7 +95,8 @@ public final class DemoBackend implements Backend {
                 .put("displayPlate", displayPlate(plate)).put("confidence", needsConfirmation ? 72 : 96)
                 .put("capturedAt", iso(System.currentTimeMillis()))
                 .put("direction", "entry").put("needsConfirmation", needsConfirmation)
-                .put("vehicle", customerName == null ? JSONObject.NULL : new JSONObject().put("id", 7).put("vehicleType", "car"))
+                .put("vehicle", customerName == null ? JSONObject.NULL
+                    : new JSONObject().put("id", 7).put("vehicleType", vehicleTypesByPlate.containsKey(plate) ? vehicleTypesByPlate.get(plate) : "car"))
                 .put("customer", customerName == null ? JSONObject.NULL
                     : new JSONObject().put("id", "1").put("displayName", customerName).put("tier", "member").put("phoneMasked", "090****567"));
         } catch (JSONException ignored) { }
@@ -101,6 +104,13 @@ public final class DemoBackend implements Backend {
 
     /** Họ tên chủ xe đã đăng ký với biển số này, hoặc null. */
     public synchronized String ownerOf(String plate) { return owners.get(plate); }
+    /** Loại xe đã đăng ký với biển số này, hoặc null. */
+    public synchronized String vehicleTypeOf(String plate) { return vehicleTypesByPlate.get(plate); }
+    /** CHẾ ĐỘ THỬ: thêm một xe đã đăng ký (khách quen) với loại xe cho trước. */
+    public synchronized void registerVehicle(String plate, String ownerName, String vehicleType) {
+        owners.put(plate, ownerName);
+        vehicleTypesByPlate.put(plate, vehicleType);
+    }
 
     /** "NGUYEN VAN AN" -> "NGUYEN V. A." (giống máy chủ thật: kiosk không bao giờ thấy tên đầy đủ). */
     static String maskName(String name) {
@@ -138,6 +148,16 @@ public final class DemoBackend implements Backend {
     // Cấu hình thử
     // ------------------------------------------------------------------
     private String configVersion() { return "demo-" + configRevision + (legacyConfig ? "-legacy" : ""); }
+
+    /**
+     * Loại xe trạm phục vụ, như cấu hình kiosk.vehicleTypes của máy chủ thật (mặc định chỉ ô tô). Mỗi loại xe có bảng giá riêng:
+     * xe máy chỉ có tự rửa, giá thấp hơn; xe tải, xe khách giá cao hơn.
+     */
+    private java.util.List<String> vehicleTypes = java.util.Collections.singletonList("car");
+    public synchronized void setVehicleTypes(String... types) {
+        vehicleTypes = java.util.Arrays.asList(types.length == 0 ? new String[]{"car"} : types);
+        configRevision++;
+    }
 
     /** CHẾ ĐỘ THỬ: giả lập quản trị viên đổi tên và số giây một công đoạn trên WashConnect. */
     public synchronized void setStage(String workflowCode, int sequenceNo, String name, double seconds) {
@@ -238,6 +258,8 @@ public final class DemoBackend implements Backend {
         return p;
     }
 
+    private static JSONObject typed(JSONObject p, String vehicleType) throws JSONException { return p.put("vehicleType", vehicleType); }
+
     @Override public synchronized JSONObject getConfig(String currentVersion) throws ApiException {
         net();
         try {
@@ -262,15 +284,22 @@ public final class DemoBackend implements Backend {
             JSONArray methods = new JSONArray().put("vietqr").put("momo").put("zalopay").put("vnpay");
             if (cashMethod) methods.put("cash");
             if (ownerInfo != null) c.put("ownerInfo", ownerInfo);
+            // Như máy chủ thật: một mục gói cho mỗi loại xe, cùng mã gói, giá theo loại xe.
+            JSONArray packages = new JSONArray();
+            for (String vt : vehicleTypes) {
+                boolean moto = "motorcycle".equals(vt), big = "commercial".equals(vt);
+                int k = big ? 2 : 1;
+                packages.put(typed(pkg("SELF_BASIC", "Tự rửa cơ bản", moto ? 15000 : 30000 * k, 150, 0, 1, "WF-SELF-001", false), vt));
+                packages.put(typed(pkg("SELF_PLUS", "Tự rửa kỹ", moto ? 25000 : 45000 * k, 220, 0, 2, "WF-SELF-002", false), vt));
+                if (moto) continue;   // xe máy không vào máy rửa tự động
+                packages.put(typed(pkg("BASIC", "Cơ bản", 50000 * k, 135, 1, 3, "WF-AUTO-001", true), vt));
+                packages.put(typed(pkg("STANDARD", "Tiêu chuẩn", 70000 * k, 185, 2, 4, "WF-AUTO-002", true), vt));
+                packages.put(typed(pkg("PREMIUM", "Cao cấp", 90000 * k, 245, 3, 5, "WF-AUTO-003", true), vt));
+            }
             return c.put("washModel", "AUTOMATIC_WASH")
                 .put("bay", new JSONObject().put("id", 1).put("name", "Khu rửa 1").put("type", "AUTOMATIC_BAY"))
                 .put("workflows", workflows())
-                .put("packages", new JSONArray()
-                    .put(pkg("SELF_BASIC", "Tự rửa cơ bản", 30000, 150, 0, 1, "WF-SELF-001", false))
-                    .put(pkg("SELF_PLUS", "Tự rửa kỹ", 45000, 220, 0, 2, "WF-SELF-002", false))
-                    .put(pkg("BASIC", "Cơ bản", 50000, 135, 1, 3, "WF-AUTO-001", true))
-                    .put(pkg("STANDARD", "Tiêu chuẩn", 70000, 185, 2, 4, "WF-AUTO-002", true))
-                    .put(pkg("PREMIUM", "Cao cấp", 90000, 245, 3, 5, "WF-AUTO-003", true)))
+                .put("packages", packages)
                 .put("payment", new JSONObject().put("methods", methods)
                     .put("cash", new JSONObject().put("staff", cashStaff).put("acceptor", cashAcceptor))
                     .put("qrExpiresSeconds", qrSeconds).put("autoConfirm", true).put("bankAccount", bank));
@@ -317,6 +346,22 @@ public final class DemoBackend implements Backend {
             lastCreateBody = body;
             record("createVisit", body);
             if (!saleEnabled) throw new ApiException("Trạm đang tạm ngưng bán", 409, "SALES_DISABLED");
+            // Như máy chủ thật: gói tìm theo mã và loại xe (mặc định loại đầu tiên), giá phải khớp.
+            String vt = body.has("vehicleType") ? body.getString("vehicleType") : vehicleTypes.get(0);
+            JSONObject sold = null;
+            JSONArray all = legacyConfig ? null : getConfigQuiet().optJSONArray("packages");
+            for (int i = 0; all != null && i < all.length(); i++) {
+                JSONObject p = all.getJSONObject(i);
+                if (p.optString("id").equals(body.optString("packageId")) && vt.equals(p.optString("vehicleType"))) { sold = p; break; }
+            }
+            if (!legacyConfig && sold == null) throw new ApiException("Gói hoặc tùy chọn không còn bán tại máy này.", 422, "PACKAGE_UNAVAILABLE");
+            if (sold != null) {
+                int total = sold.getInt("price");
+                JSONArray oc = body.optJSONArray("optionCodes"), so = sold.optJSONArray("options");
+                for (int i = 0; oc != null && i < oc.length(); i++)
+                    for (int j = 0; so != null && j < so.length(); j++) if (so.getJSONObject(j).optString("code").equals(oc.optString(i))) total += so.getJSONObject(j).getInt("price");
+                if (total != body.getInt("expectedAmount")) throw new ApiException("Giá đã thay đổi: tổng mới là " + total, 422, "PRICE_MISMATCH");
+            }
             // Biển số của lượt: biển camera đọc nếu khách giữ nguyên, nếu không thì biển khách nhập.
             String anprId = J.str(body, "anprEventId");
             String plate = J.str(body, "plateNumber");
@@ -336,7 +381,10 @@ public final class DemoBackend implements Backend {
             // Như máy chủ thật (19c5fea): mọi lượt có biển số chưa đăng ký, kể cả biển khách nhập tay. Lượt không có biển thì không sao.
             if ("required".equals(ownerInfo) && plate != null && !known && owner == null)
                 throw new ApiException("Biển số chưa đăng ký: cần nhập tên và số điện thoại chủ xe", 422, "OWNER_REQUIRED");
-            if (owner != null && plate != null && !known && !"off".equals(ownerInfo)) owners.put(plate, owner.getString("name"));
+            if (owner != null && plate != null && !known && !"off".equals(ownerInfo)) {
+                owners.put(plate, owner.getString("name"));
+                vehicleTypesByPlate.put(plate, vt);
+            }
             if (body.has("anprEventId")) detection = null; // biển số đã gắn với lượt
             String id = Integer.toString(nextId++);
             int amount = body.getInt("expectedAmount");

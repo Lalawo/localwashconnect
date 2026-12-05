@@ -1,7 +1,7 @@
 'use strict';
 // Chạy đúng file giao diện của ứng dụng (app.js) trên bộ giả lập, với một DOM giả tối giản, rồi bấm như khách.
 // Kiểm cách các màn hình nối với nhau khi camera đọc biển số. Mã yêu cầu lấy từ specs/02-yeu-cau.md:
-// WEB-06, ANPR-06, ANPR-07, OWNER-01, OWNER-02, OWNER-05.
+// WEB-06, ANPR-06, ANPR-07, OWNER-01, OWNER-02, OWNER-05, VEH-01, VEH-02, WEB-08.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,7 +25,8 @@ function uiRig(options) {
   const clock = { t: Date.UTC(2026, 0, 1, 1) };
   const sim = createSim({ now: () => clock.t });
   if (options && options.ownerInfo) sim.test.setOwnerInfo(options.ownerInfo);
-  // Ghi lại mỗi lần giao diện gọi select: cầu nối Android chỉ nhận đúng 6 tham số.
+  if (options && options.vehicleTypes) sim.test.setVehicleTypes(options.vehicleTypes);
+  // Ghi lại mỗi lần giao diện gọi select: cầu nối Android chọn hàm theo số tham số, giao diện luôn gửi đủ 7.
   const calls = [];
   const realSelect = sim.bridge.select;
   sim.bridge.select = function () { calls.push(Array.prototype.slice.call(arguments)); return realSelect.apply(this, arguments); };
@@ -92,7 +93,7 @@ test('WEB-06, ANPR-06: khách quen, camera đọc biển số thì tự chuyển
   assert.equal(r.sim.test.info().plateSource, 'anpr');
   assert.equal(r.sim.test.info().plateNumber, '51K12345');
   assert.equal(r.sim.test.info().owner, null, 'khách quen không gửi thông tin chủ xe');
-  assert.deepEqual(r.calls.map((c) => c.length), [6]);
+  assert.deepEqual(r.calls.map((c) => c.length), [7]);
   r.wait(1000);
   assert.ok(r.has('cancel'), 'tới màn hình trả tiền');
 });
@@ -120,7 +121,7 @@ test('WEB-06, OWNER-01: xe chưa đăng ký, khách điền thông tin chủ xe 
   assert.equal(info.session, 'CREATING');
   assert.equal(info.plateSource, 'anpr');
   assert.equal(info.owner, 'TRAN THI BINH');
-  assert.deepEqual(r.calls[0].slice(3), ['30A99999', '0912345678', 'TRAN THI BINH']);
+  assert.deepEqual(r.calls[0].slice(3), ['30A99999', '0912345678', 'TRAN THI BINH', 'car']);
   r.wait(1000);
   assert.equal(r.sim.test.ownerOf('30A99999'), 'TRAN THI BINH', 'máy chủ đã đăng ký xe');
 });
@@ -245,7 +246,7 @@ test('WEB-06, OWNER-05: bắt buộc, khách nhập tay biển số chưa đăng
   assert.equal(r.sim.test.info().session, 'AWAITING_PAYMENT');
   assert.equal(JSON.parse(r.sim.bridge.snapshot()).session.packageName, 'Tiêu chuẩn', 'giữ nguyên gói đã chọn');
   assert.equal(r.sim.test.ownerOf('60A55555'), 'VO THI HOA');
-  assert.ok(r.calls.every((c) => c.length === 6), 'mọi lần gọi select đều đủ 6 tham số');
+  assert.ok(r.calls.every((c) => c.length === 7), 'mọi lần gọi select đều đủ 7 tham số');
 });
 
 test('WEB-06, OWNER-05: máy chủ đòi thông tin chủ xe mà giao diện không còn gói đã chọn thì mời chọn lại', () => {
@@ -258,4 +259,69 @@ test('WEB-06, OWNER-05: máy chủ đòi thông tin chủ xe mà giao diện kh�
   r.click('dismiss');
   r.refresh();
   assert.ok(r.has('start'), 'về màn hình chờ');
+});
+
+test('VEH-01, WEB-08: trạm rửa xe máy và ô tô, không có camera: hỏi loại xe, chỉ hiện gói và giá của loại xe đó', () => {
+  const r = uiRig({ vehicleTypes: ['motorcycle', 'car'] });
+  r.click('start');
+  assert.match(r.text(), /Xe của quý khách là loại nào/);
+  assert.ok(r.has('vtype', 'motorcycle') && r.has('vtype', 'car'));
+  assert.match(r.text(), /Từ 15\.000 đ/, 'giá thấp nhất của xe máy');
+  r.click('vtype', 'motorcycle');
+  // Xe máy chỉ có tự rửa: không hỏi hình thức, vào thẳng gói tự rửa với giá xe máy.
+  assert.ok(!r.has('model'));
+  assert.ok(r.has('pkg', 'SELF_BASIC') && !r.has('pkg', 'STANDARD'));
+  assert.match(r.text(), /15\.000 đ/);
+  assert.doesNotMatch(r.text(), /30\.000 đ/, 'không hiện giá ô tô');
+  r.click('toVtype');
+  assert.match(r.text(), /Xe của quý khách là loại nào/, 'Quay lại về bước chọn loại xe');
+  r.click('vtype', 'car');
+  assert.ok(r.has('model'), 'ô tô có cả hai hình thức');
+  r.click('model', 'AUTOMATIC_WASH');
+  r.click('pkg', 'STANDARD');
+  r.click('toContact');
+  r.click('pay');
+  const c = r.calls[r.calls.length - 1];
+  assert.equal(c.length, 7);
+  assert.equal(c[6], 'car');
+  assert.equal(r.sim.test.info().vehicleType, 'car');
+  assert.equal(JSON.parse(r.sim.bridge.snapshot()).session.amount, 70000);
+});
+
+test('VEH-02: camera đọc biển xe máy đã đăng ký thì không hỏi loại xe', () => {
+  const r = uiRig({ vehicleTypes: ['motorcycle', 'car'] });
+  r.sim.test.registerVehicle('59X212345', 'LE VAN CUONG', 'motorcycle');
+  r.sim.test.detectPlate('59X212345');
+  r.refresh();
+  assert.doesNotMatch(r.text(), /loại nào/);
+  assert.ok(r.has('pkg', 'SELF_BASIC') && !r.has('pkg', 'BASIC'), 'vào thẳng gói tự rửa của xe máy');
+  assert.match(r.text(), /Xe máy/);
+  r.click('pkg', 'SELF_BASIC');
+  r.click('toContact');
+  assert.equal(r.calls[0][6], 'motorcycle');
+  assert.equal(JSON.parse(r.sim.bridge.snapshot()).session.amount, 15000);
+});
+
+test('VEH-01, OWNER-01: xe chưa đăng ký ở trạm nhiều loại xe: điền chủ xe, chọn loại xe, máy chủ ghi xe đúng loại', () => {
+  const r = uiRig({ vehicleTypes: ['motorcycle', 'car'] });
+  r.sim.test.detectNew();
+  r.refresh();
+  r.type('okey', 'TRAN THI BINH');
+  r.click('ofield', 'phone');
+  r.type('okey', '0912345678');
+  r.click('ownerOk');
+  assert.match(r.text(), /Xe của quý khách là loại nào/);
+  r.click('vtype', 'motorcycle');
+  r.click('pkg', 'SELF_PLUS');
+  r.click('toContact');
+  assert.equal(r.calls[0][6], 'motorcycle');
+  r.wait(1000);
+  assert.equal(r.sim.test.vehicleOf('30A99999'), 'motorcycle');
+});
+
+test('VEH-01: trạm chỉ rửa ô tô thì không hỏi loại xe', () => {
+  const r = uiRig();
+  r.click('start');
+  assert.doesNotMatch(r.text(), /loại nào/);
+  assert.ok(r.has('model'));
 });

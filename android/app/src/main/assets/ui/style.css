@@ -152,6 +152,11 @@ button:disabled { opacity: .45; }
 .model .name { font-size: calc(var(--u) * 5.4); font-weight: 800; margin: calc(var(--u) * 1) 0; }
 .model p { font-size: calc(var(--u) * 2.9); color: var(--muted); margin-bottom: calc(var(--u) * 2); }
 .model .from { font-size: calc(var(--u) * 3.2); font-weight: 800; color: var(--brand); }
+/* Chọn loại xe: thẻ giống thẻ hình thức rửa, ba loại xe thì chữ nhỏ lại cho vừa */
+.model.sel { border-color: var(--brand2); box-shadow: 0 0 0 calc(var(--u) * .5) rgba(0,180,216,.35); }
+.models.three .model { padding: calc(var(--u) * 3) calc(var(--u) * 2); }
+.models.three .model .mi { font-size: calc(var(--u) * 11); }
+.models.three .model .name { font-size: calc(var(--u) * 4.4); }
 .pkg ul li span { color: var(--muted); white-space: nowrap; margin-left: calc(var(--u) * .6); }
 
 /* ----- Trả tiền mặt ----- */

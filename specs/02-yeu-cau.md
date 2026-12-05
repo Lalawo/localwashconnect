@@ -30,6 +30,13 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | ANPR-04 | Một lần nhận diện chỉ dùng cho một lượt và hết hiệu lực sau 180 giây | Sau khi đã dùng, biển số đó không hiện lại cho xe sau | tự động |
 | ANPR-05 | Kiosk không hiển thị tên đầy đủ hay số điện thoại đầy đủ của khách | Kiosk chỉ hiện trường `displayName` máy chủ đã che | tay |
 
+## Loại xe
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| VEH-01 | Trạm bán gói cho nhiều loại xe (xe máy, ô tô, xe tải và xe khách): kiosk hỏi "Xe của quý khách là loại nào?" trước khi chọn hình thức, chỉ hiện hình thức và gói bán cho loại xe đó với giá của loại xe đó, và luôn gửi `vehicleType` khi tạo lượt. Trạm chỉ bán một loại xe thì không hỏi | Xe máy chỉ thấy gói tự rửa giá xe máy; lượt tạo với đúng `vehicleType`, máy chủ không báo lệch giá; trạm chỉ rửa ô tô không có bước hỏi loại xe | tự động |
+| VEH-02 | Camera đọc biển xe đã đăng ký thì loại xe lấy từ máy chủ, kiosk không hỏi lại. Xe chưa đăng ký: khách chọn loại xe, máy chủ ghi xe mới đúng loại đó | Biển xe máy đã đăng ký vào thẳng gói tự rửa của xe máy; xe mới được ghi đúng loại khách chọn | tự động |
+
 ## Thông tin chủ xe
 
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
@@ -143,4 +150,5 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | WEB-05 | Bản thử trên web có đủ hai hình thức rửa và tiền mặt: chọn Tự rửa hoặc Rửa tự động, chạy từng công đoạn tự rửa có đếm ngược, tạm dừng, nhân viên xác nhận đã thu tiền, đút tiền giấy vào máy nhận tiền | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
 | WEB-06 | Bản thử trên web có đủ các tình huống camera: khách quen, xe chưa đăng ký (điền thông tin chủ xe), camera đọc không chắc chắn, không có camera | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
 | WEB-07 | Bản thử trên web có tình huống rửa tự động xong mà xe chưa ra: kiosk không bán lượt mới tới khi bấm "Xe đã ra khỏi khu rửa", rồi ghi giờ xe ra | Có kiểm thử chạy bằng Node | tự động |
+| WEB-08 | Bản thử trên web có tình huống trạm rửa nhiều loại xe: chỉ ô tô; xe máy và ô tô (xe máy chỉ tự rửa, giá thấp hơn); thêm xe tải và xe khách | Có kiểm thử chạy bằng Node | tự động |
 | WEB-04 | Máy chủ web của bản thử không cần cài thêm gói nào, nghe ở cổng lấy từ biến `PORT` (mặc định 3000), có `/healthz`, và không phục vụ file nào ngoài giao diện | `/healthz` trả 200; đường dẫn lạ hoặc cố leo ra ngoài thư mục trả 404 | tự động |
