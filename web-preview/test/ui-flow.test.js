@@ -1,7 +1,7 @@
 'use strict';
 // Chạy đúng file giao diện của ứng dụng (app.js) trên bộ giả lập, với một DOM giả tối giản, rồi bấm như khách.
 // Kiểm cách các màn hình nối với nhau khi camera đọc biển số. Mã yêu cầu lấy từ specs/02-yeu-cau.md:
-// WEB-06, ANPR-06, ANPR-07, ANPR-08, ANPR-09, OWNER-01, OWNER-02, OWNER-05, VEH-01, VEH-02, WEB-08.
+// WEB-06, ANPR-06, ANPR-07, ANPR-08, ANPR-09, ANPR-10, OWNER-01, OWNER-02, OWNER-05, VEH-01, VEH-02, WEB-08.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -192,6 +192,61 @@ test('ANPR-08: bước đầu là nhận diện xe: chạm khi camera chưa đ�
   assert.match(r.text(), /Xin kính chào quý khách NGUYEN V\. A\./);
   choosePackageAndPay(r);
   assert.equal(r.sim.test.info().plateSource, 'anpr');
+});
+
+test('ANPR-10: chế độ thử giả định camera đọc được: chạm bắt đầu thì sau 2 giây chào khách quen, lần sau là xe chưa đăng ký', () => {
+  const r = uiRig();
+  r.click('start');
+  assert.match(r.text(), /Đang nhận diện biển số xe/);
+  assert.match(r.text(), /CHẾ ĐỘ THỬ/, 'ghi rõ là giả lập');
+  assert.ok(r.has('demoDetect', 'known') && r.has('demoDetect', 'new'), 'có nút THỬ để chọn ngay');
+  r.wait(1500);
+  assert.match(r.text(), /Đang nhận diện biển số xe/, 'chưa tới 2 giây thì vẫn chờ');
+  r.wait(600);
+  r.refresh();
+  assert.ok(r.has('model'), 'camera giả lập đọc được biển khách quen, sang chọn dịch vụ');
+  assert.match(r.text(), /Xin kính chào quý khách NGUYEN V\. A\./);
+  r.click('home');
+  r.wait(181000); // xe trước đã đi, lần đọc cũ hết hiệu lực (ANPR-04)
+  r.click('start');
+  r.wait(2100);
+  r.refresh();
+  assert.ok(r.has('ownerOk'), 'lần sau camera giả lập đọc xe chưa đăng ký: mời đăng ký');
+  assert.match(r.text(), /Xe 30A-999\.99 chưa đăng ký với trạm/);
+});
+
+test('ANPR-10: chế độ thử: ở màn hình chờ có nút THỬ giả lập xe chạy vào, kiosk tự chuyển bước như khi camera đọc', () => {
+  const r = uiRig();
+  assert.ok(r.has('demoDetect', 'known') && r.has('demoDetect', 'new'));
+  r.click('demoDetect', 'known');
+  r.refresh();
+  assert.match(r.text(), /Xin kính chào quý khách NGUYEN V\. A\./);
+  r.click('home');
+  assert.ok(r.has('demoDetect', 'new'), 'quay lại màn hình chờ vẫn giả lập được xe khác');
+  r.click('demoDetect', 'new');
+  r.refresh();
+  assert.ok(r.has('ownerOk'), 'xe chưa đăng ký: mời đăng ký');
+});
+
+test('ANPR-10: chế độ thử: bấm nút THỬ thì camera giả lập đọc ngay biển đã chọn', () => {
+  const r = uiRig();
+  r.click('start');
+  r.click('demoDetect', 'new');
+  r.refresh();
+  assert.ok(r.has('ownerOk'), 'xe chưa đăng ký: mời đăng ký ngay, không chờ 2 giây');
+  assert.match(r.text(), /30A-999\.99/);
+});
+
+test('ANPR-10: không phải chế độ thử thì không có camera giả lập, kiosk chờ camera thật', () => {
+  const r = uiRig();
+  const realSnapshot = r.sim.bridge.snapshot;
+  r.sim.bridge.snapshot = function () { const o = JSON.parse(realSnapshot.apply(this, arguments)); o.demo = false; return JSON.stringify(o); };
+  r.click('start');
+  assert.doesNotMatch(r.text(), /CHẾ ĐỘ THỬ/);
+  assert.ok(!r.has('demoDetect'));
+  r.wait(5000);
+  r.refresh();
+  assert.match(r.text(), /Đang nhận diện biển số xe/, 'vẫn chờ camera thật');
 });
 
 test('ANPR-08: camera không đọc được thì khách gõ biển số ngay ở bước nhận diện, không hỏi lại lúc thanh toán', () => {

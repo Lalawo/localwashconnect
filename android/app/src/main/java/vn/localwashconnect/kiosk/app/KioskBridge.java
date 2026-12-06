@@ -84,6 +84,15 @@ public final class KioskBridge {
     }
 
     /**
+     * CHẾ ĐỘ THỬ (ANPR-10): camera giả lập đọc một biển số, vì chế độ thử không có camera thật. kind: known hoặc new.
+     * Agent chỉ làm khi máy chủ là "demo". Không đụng tới tiền nên không cần PIN.
+     */
+    @JavascriptInterface public boolean demoDetect(String kind) {
+        Agent a = agent();
+        return a != null && a.demoSimulateDetection(kind);
+    }
+
+    /**
      * CHẾ ĐỘ THỬ: giả lập khách đút một tờ tiền vào máy nhận tiền. Chỉ chạy khi cả máy chủ lẫn máy rửa đều là giả lập,
      * nên không bao giờ tạo ra tiền mặt "ảo" trên máy chủ thật. Trả false nếu khe nhận tiền đang khóa.
      */

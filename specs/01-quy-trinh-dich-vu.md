@@ -32,6 +32,8 @@ Mỗi kiosk phục vụ một khu vực rửa. Khu vực đó được WashConne
 
 Màn hình luôn có thanh 4 bước: **1. Nhận diện xe**, **2. Chọn dịch vụ**, **3. Thanh toán**, **4. Rửa xe**. Chủ trạm yêu cầu ngày 06/12/2026: nhận diện biển số bằng camera là bước đầu tiên, khách quen được chào, khách mới đăng ký, rồi mới chọn tự rửa hay rửa tự động.
 
+Chế độ thử (máy chủ `demo`, bản thử trên web) không có camera thật: kiosk **giả định camera đọc được biển số**. Khách chạm để bắt đầu thì sau 2 giây camera giả lập đọc biển số, lần lượt khách quen rồi xe chưa đăng ký, để xem đủ hai nhánh chào và đăng ký.
+
 Thông tin chủ xe:
 
 - Bắt buộc hay được bỏ qua là cấu hình của WashConnect (`ownerInfo`: tắt, không bắt buộc, bắt buộc). **Mặc định bắt buộc** (chủ trạm đã chọn ngày 05/12/2026). Máy chủ chưa hỗ trợ lưu thông tin chủ xe thì kiosk không hỏi, để không thu dữ liệu mà không lưu được.

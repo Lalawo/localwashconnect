@@ -23,8 +23,10 @@ Màn hình có thanh 4 bước: **1. Nhận diện xe**, **2. Chọn dịch vụ
 (xem "Camera đọc biển số" bên dưới): khách quen được chào **"Xin kính chào quý khách"**, xe chưa đăng ký thì đăng ký. Trạm thử bán
 cả hai hình thức, nên sau bước 1 khách chọn **Tự rửa** hoặc **Rửa tự động**.
 
-Chạm **Chạm để bắt đầu** khi camera chưa đọc thì kiosk hiện "Đang nhận diện biển số xe" và chờ camera. Nút **Nhập biển số** để gõ
-tay khi camera không đọc được. Ở phần Camera của **Tình huống thử** có nút **Trạm không có camera**: khi đó chạm để bắt đầu là kiosk
+Bản thử không có camera thật nên **giả định camera đọc được biển số**: chạm **Chạm để bắt đầu**, kiosk hiện "Đang nhận diện biển số
+xe", 2 giây sau camera giả lập đọc biển số, lần lượt khách quen 51K-123.45 rồi xe chưa đăng ký 30A-999.99. Muốn chọn ngay thì bấm
+nút đỏ **THỬ: khách quen** hoặc **THỬ: xe chưa đăng ký** ở màn hình chờ (như xe vừa chạy vào). Nút **Nhập biển số** để gõ tay khi
+camera không đọc được. Ở phần Camera của **Tình huống thử** có nút **Trạm không có camera**: khi đó chạm để bắt đầu là kiosk
 mời gõ biển số luôn.
 
 **Rửa tự động:** chọn gói, **Tiếp tục**, **Thanh toán**, rồi bấm nút đỏ **THỬ: giả lập tiền về** trên màn hình trả tiền.

@@ -639,6 +639,8 @@
         step();
         return true;
       },
+      /** GIẢ LẬP camera đọc biển số (ANPR-10): known = khách quen 51K-123.45, new = xe chưa đăng ký 30A-999.99. */
+      demoDetect: function (kind) { return (kind === 'known' || kind === 'new') && test.detectPlate(kind) === ''; },
       /** GIẢ LẬP khách đút một tờ tiền vào máy nhận tiền. Trả false nếu khe đang khóa (máy trả lại tờ tiền). */
       demoCash: function (amount) {
         step();

@@ -32,6 +32,7 @@ p { margin: 0 0 calc(var(--u) * 1.5); line-height: 1.4; }
 .sub { font-size: calc(var(--u) * 3.2); opacity: .9; }
 .small { font-size: calc(var(--u) * 2.3); opacity: .8; }
 .mt2 { margin-top: calc(var(--u) * 2); } .mt3 { margin-top: calc(var(--u) * 3); } .mt4 { margin-top: calc(var(--u) * 4); }
+.nw { white-space: nowrap; }
 .pulse { animation: pulse 1.8s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.04); opacity: .85; } }
 
@@ -296,6 +297,7 @@ h2 .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); pa
 .portrait .choices button { min-width: 0; }
 .portrait .choices button.ok { order: -1; margin: 0 0 calc(var(--u) * 2); }
 .portrait .choices > * + * { margin-left: 0; }
+.portrait .demoscan .choices > * + * { margin-top: calc(var(--u) * 2); }
 
 @media (prefers-reduced-motion: reduce) {
   .pulse { animation: none; }

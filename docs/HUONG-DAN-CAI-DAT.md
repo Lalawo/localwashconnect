@@ -25,7 +25,8 @@ Làm lần lượt từ Bước 1 đến Bước 6. Bước 1 đến 3 làm đư
 1. Màn hình hiện "Chào mừng". Bấm **Cài đặt kiosk**.
 2. Giữ nguyên: Địa chỉ máy chủ = `demo`, Cách nối = **Máy giả lập**.
 3. Đặt **mã PIN nhân viên** (4 đến 8 chữ số, ghi lại để nhớ). Bấm **Lưu và khởi động**.
-4. Thử như một khách: Chạm để bắt đầu, bấm **Nhập biển số** và gõ `51K12345` (xe đã đăng ký sẵn trong chế độ thử), chọn
+4. Thử như một khách: Chạm để bắt đầu. Chế độ thử không có camera thật nên 2 giây sau camera giả lập đọc biển khách quen
+   51K-123.45 và kiosk chào "Xin kính chào quý khách" (nút đỏ **THỬ** ở màn hình chờ để chọn khách quen hay xe chưa đăng ký). Chọn
    **Rửa tự động**, chọn gói, bấm **Tiếp tục**. Ở màn hình mã QR bấm nút đỏ
    **THỬ: giả lập tiền về**. Bạn sẽ thấy hướng dẫn tiến xe, đồng hồ rửa với tên từng công đoạn, rồi "Rửa xong".
 5. Thử **Tự rửa**: làm lại bước nhận diện xe như trên, chọn Tự rửa, chọn gói, Tiếp tục, chọn ô **Tiền mặt**, bấm các tờ tiền đỏ dưới chữ "CHẾ ĐỘ THỬ" cho đủ số tiền.

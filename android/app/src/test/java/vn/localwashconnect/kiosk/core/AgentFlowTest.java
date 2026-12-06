@@ -153,6 +153,25 @@ public class AgentFlowTest extends AgentTestBase {
         assertEquals("0901234567", r.backend.lastCreateBody.optString("customerPhone"));
     }
 
+    /** ANPR-10: chế độ thử giả định camera đọc được biển số; máy chủ thật không nhận lệnh giả lập */
+    @Test public void demoCamera_onlyWithDemoServer() throws Exception {
+        Rig r = rig(null, null, null);
+        waitSalesOpen(r);
+        assertTrue(r.agent.demoSimulateDetection("known"));
+        waitFor("kiosk thấy biển camera giả lập đọc", 2000, () -> r.agent.snapshot().has("detected"));
+        JSONObject d = r.agent.snapshot().optJSONObject("detected");
+        assertEquals("51K12345", d.optString("plateNumber"));
+        assertTrue(d.optBoolean("registered"));
+        assertTrue(r.agent.demoSimulateDetection("new"));
+        waitFor("biển xe chưa đăng ký", 2000, () -> "30A99999".equals(r.agent.snapshot().optJSONObject("detected").optString("plateNumber")));
+        assertFalse(r.agent.snapshot().optJSONObject("detected").optBoolean("registered"));
+        assertFalse("loại lạ bị từ chối", r.agent.demoSimulateDetection("x"));
+
+        Agent real = new Agent(new HttpBackend("https://127.0.0.1:9", "wcd_test", "test", 500),
+            new RegisterDriver("simulator", new PlcSimulator(60), 50, 2000, 5000, KioskLog.STDOUT, false), new MemoryStore(), fast(), KioskLog.STDOUT);
+        assertFalse("máy chủ thật không nhận biển số giả", real.demoSimulateDetection("known"));
+    }
+
     /** ANPR-03: máy chủ chưa có ANPR thì vẫn bán, khách nhập tay. ANPR-08: giao diện biết để mời gõ biển số luôn */
     @Test public void anpr_unsupported_fallsBackToManual() throws Exception {
         DemoBackend b = new DemoBackend();

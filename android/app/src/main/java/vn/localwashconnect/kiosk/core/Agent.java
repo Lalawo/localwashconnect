@@ -351,6 +351,18 @@ public final class Agent {
             return vid != null && ((DemoBackend) backend).simulatePayment(vid);
         } catch (Exception e) { return false; }
     }
+    /**
+     * CHẾ ĐỘ THỬ (ANPR-10): camera giả lập đọc một biển số. kind: known = khách quen 51K-123.45, new = xe chưa đăng ký 30A-999.99.
+     * Chỉ khi máy chủ là máy chủ thử: máy chủ thật không bao giờ nhận biển số giả. Kiosk hỏi lại máy chủ ngay để khách không phải chờ.
+     */
+    public boolean demoSimulateDetection(String kind) {
+        if (!(backend instanceof DemoBackend)) return false;
+        String plate = "known".equals(kind) ? "51K12345" : "new".equals(kind) ? "30A99999" : null;
+        if (plate == null) return false;
+        ((DemoBackend) backend).simulateDetection(plate, false);
+        post(this::fetchAnpr);
+        return true;
+    }
     public List<JSONObject> recentSessions() { return store.recentSessions(30); }
 
     // =====================================================================

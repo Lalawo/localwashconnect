@@ -12,6 +12,7 @@
     vtype: null, vtypeFromCam: false, vtypeAsked: false };
   var lastHtml = '';
   var IDLE_BACK_S = 60;
+  var DEMO_CAMERA_S = 2;
 
   // ---------- Cỡ chữ và bố cục theo màn hình ----------
   // Một "đơn vị" (--u) được tính sao cho màn hình ngang luôn có ít nhất 150 x 100 đơn vị, màn hình dọc 77 x 146.
@@ -134,6 +135,23 @@
   function needPlate() { return !ui.cam && !ui.plateOk && !ui.plateSkipped; }
   /** Máy chủ có trả biển số camera đọc. Máy chủ báo chưa có thì mời gõ biển số luôn, không chờ camera. */
   function hasCamera() { return snap.anpr !== false; }
+  /** Giờ của Agent (số mili giây hoặc chuỗi ISO), để kiểm thử chạy được với đồng hồ giả. */
+  function snapNow() { var n = snap.now; return typeof n === 'number' ? n : (Date.parse(n) || Date.now()); }
+  /**
+   * CHẾ ĐỘ THỬ (ANPR-10): không có camera thật nên giả định camera đọc được biển số. Ở màn hình "Đang nhận diện", sau
+   * DEMO_CAMERA_S giây camera giả lập đọc một biển, lần lượt khách quen rồi xe chưa đăng ký. Máy chủ thật không nhận lệnh này.
+   */
+  function demoCamera() {
+    if (ui.screen !== 'scan' || !snap.demo || !hasCamera() || snap.session || !K || !K.demoDetect) { ui.scanSince = 0; ui.demoFired = false; return; }
+    var t = snapNow();
+    if (!ui.scanSince) { ui.scanSince = t; return; }
+    if (ui.demoFired || t - ui.scanSince < DEMO_CAMERA_S * 1000) return;
+    ui.demoFired = true;
+    var kind = ui.demoNext || 'known';
+    ui.demoNext = kind === 'known' ? 'new' : 'known';
+    K.demoDetect(kind);
+    try { snap = JSON.parse(K.snapshot()) || snap; } catch (e) { }
+  }
   /** Che họ tên như máy chủ che tên khách quen: TRAN THI BINH thành TRAN T. B. (OWNER-04). */
   function maskName(n) { var w = String(n || '').replace(/^ +| +$/g, '').split(/ +/); return w[0] + w.slice(1).map(function (x) { return ' ' + x.charAt(0) + '.'; }).join(''); }
   /** Hỏi thông tin chủ xe khi biển camera đọc chưa đăng ký, khi khách đã sửa biển (chưa biết đăng ký chưa), hoặc khi máy chủ đòi. */
@@ -247,7 +265,7 @@
     var sub = d ? '' : cam ? 'Camera sẽ tự nhận diện biển số xe' : 'Chạm để bắt đầu, nhập biển số xe rồi chọn dịch vụ';
     return '<div class="center" data-act="start">' + top + '<h1>' + title + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') +
       '<p class="small mt2">1. Nhận diện xe · 2. Chọn dịch vụ: ' + svc + ' · 3. Thanh toán · 4. Rửa xe</p>' +
-      '<button class="big pulse mt4" data-act="start">Chạm để bắt đầu</button>' +
+      '<button class="big pulse mt4" data-act="start">Chạm để bắt đầu</button>' + demoArrive() +
       '<p class="small mt4">' + (cash ? 'Nhận chuyển khoản, ví điện tử và tiền mặt · ' : '') + esc(snap.bayName || '') + '</p></div>';
   }
 
@@ -316,6 +334,16 @@
       '<div class="tags"><span class="pl">' + (camPlate() ? '📷 ' : '') + esc(fmtPlate(ui.plate)) + '</span>' + (vt ? '<span class="vt">' + vt + '</span>' : '') + '</div></div>';
   }
 
+  /** Chế độ thử: nút đỏ THỬ giả lập xe chạy vào và camera đọc biển khách quen hay xe chưa đăng ký (ANPR-10). */
+  function demoButtons(note) {
+    if (!snap.demo || !hasCamera() || !K || !K.demoDetect) return '';
+    return '<div class="demoscan mt3"><p class="small">' + note + '</p>' +
+      '<div class="row choices"><button class="bad" data-act="demoDetect" data-id="known">THỬ: khách quen <span class="nw">51K-123.45</span></button>' +
+      '<button class="bad" data-act="demoDetect" data-id="new">THỬ: xe chưa đăng ký <span class="nw">30A-999.99</span></button></div></div>';
+  }
+  function demoScan() { return demoButtons('CHẾ ĐỘ THỬ: không có camera thật, camera giả lập tự đọc biển số sau ' + DEMO_CAMERA_S + ' giây.'); }
+  function demoArrive() { return demoButtons('CHẾ ĐỘ THỬ: bấm để giả lập xe chạy vào và camera đọc biển số.'); }
+
   // Bước 1 khi khách chạm màn hình mà camera chưa đọc được biển số (ANPR-08). Camera đọc được thì tự đi tiếp.
   function vScan() {
     var skip = ownerMode() !== 'required';
@@ -324,7 +352,7 @@
       '<p class="small mt2">Camera không đọc được thì bấm <b>Nhập biển số</b>.</p>' +
       '<div class="row choices mt4"><button class="ghost" data-act="home">Quay lại</button>' +
       (skip ? '<button class="quiet" data-act="plateSkip">Bỏ qua</button>' : '') +
-      '<button class="ok" data-act="plateManual">Nhập biển số</button></div></div>';
+      '<button class="ok" data-act="plateManual">Nhập biển số</button></div>' + demoScan() + '</div>';
   }
 
   // Camera đọc chưa chắc chắn: khách xác nhận bằng một chạm, sai thì sửa (ANPR-07).
@@ -625,6 +653,7 @@
     if (ownerRetryNeeded(snap.session) && !ui.retry) { ui.retry = snap.session.failReason; K.dismiss(); }
     if (!snap.session && ui.retry) applyRetry();
     if (!snap.session && ui.screen !== 'attract' && Date.now() - ui.lastTouch > IDLE_BACK_S * 1000) resetLocal();
+    demoCamera();
     watchCam();
     render();
   }
@@ -662,6 +691,10 @@
         else resetLocal();
         break;
       case 'plateManual': ui.plate = ''; ui.field = 'plate'; ui.screen = 'plateFix'; break;
+      case 'demoDetect':
+        if (!snap.demo || !K.demoDetect || !K.demoDetect(id)) { toast('Không giả lập được'); break; }
+        ui.demoFired = true; ui.demoNext = id === 'known' ? 'new' : 'known';
+        break;
       case 'plateSkip':
         if (ownerMode() === 'required') break;
         ui.plateSkipped = true; proceed();
