@@ -21,22 +21,24 @@ Mỗi kiosk phục vụ một khu vực rửa. Khu vực đó được WashConne
 
 | # | Bước | Ai làm | Hệ thống làm gì | Lượt rửa trên WashConnect |
 | --- | --- | --- | --- | --- |
-| 1 | Xe đến, **nhận diện biển số** | Camera | Camera đọc biển số, gửi về máy chủ. Kiosk hỏi máy chủ 3 giây một lần. Đọc được biển số thì kiosk **tự chuyển sang bước tiếp theo**, khách không phải chạm để bắt đầu và **không phải nhập biển số** | chưa có |
+| 1 | Xe đến, **nhận diện biển số** (bước đầu tiên) | Camera | Màn hình chờ mời khách chạy xe vào, ghi rõ camera sẽ tự đọc biển số. Camera đọc biển số, gửi về máy chủ. Kiosk hỏi máy chủ 3 giây một lần. Đọc được biển số thì kiosk **tự chuyển sang bước tiếp theo**, khách không phải chạm để bắt đầu và **không phải nhập biển số**. Khách chạm màn hình trước khi camera đọc xong: kiosk hiện "Đang nhận diện biển số xe", đọc được thì tự đi tiếp. Camera không đọc được (không có camera, camera hỏng, mất mạng): khách bấm **Nhập biển số** và gõ biển số ngay ở bước này. Chỉ khi trạm không bắt buộc thông tin chủ xe thì khách mới được bỏ qua biển số | chưa có |
 | 1a | Xác nhận biển số (chỉ khi camera đọc không chắc chắn) | Khách | Máy chủ báo `needsConfirmation`: kiosk hỏi "Biển số xe của quý khách là ...?". Một chạm **Đúng**, hoặc **Sửa** nếu camera đọc sai | chưa có |
-| 1b | **Điền thông tin chủ xe** (chỉ khi biển số chưa đăng ký) | Khách | Biển số không khớp xe nào trên WashConnect: kiosk mời điền họ tên chủ xe và số điện thoại. Máy chủ tạo khách và xe khi tạo lượt. Khách quen (biển đã đăng ký) thì bỏ qua bước này, kiosk chào bằng tên đã che | chưa có |
+| 1b | **Chào khách quen, hoặc đăng ký khách mới** | Khách | Biển đã đăng ký trên WashConnect: kiosk chào **"Xin kính chào quý khách"** kèm tên đã che và biển số, rồi sang chọn dịch vụ. Biển chưa đăng ký: kiosk báo xe chưa đăng ký và mời **đăng ký** họ tên chủ xe, số điện thoại (nút **Đăng ký và tiếp tục**). Máy chủ tạo khách và xe khi tạo lượt. Đăng ký xong kiosk chào bằng tên vừa đăng ký (đã che, ví dụ TRAN T. B.). Biển khách tự gõ thì kiosk chưa biết đã đăng ký chưa: chào kèm biển số, máy chủ báo lúc tạo lượt nếu cần đăng ký | chưa có |
 | 1c | **Chọn loại xe** (chỉ khi trạm rửa nhiều loại xe) | Khách | Trạm bán cho xe máy, ô tô, xe tải và xe khách (cấu hình `kiosk.vehicleTypes` trên WashConnect), mỗi loại một bảng giá: kiosk hỏi "Xe của quý khách là loại nào?". Xe đã đăng ký thì máy chủ biết loại xe, kiosk không hỏi | chưa có |
-| 2 | **Chọn hình thức rửa** | Khách | Tự rửa hoặc Rửa tự động. Bỏ qua bước này nếu khu vực chỉ có một hình thức, hoặc loại xe chỉ có một hình thức (ví dụ xe máy chỉ tự rửa) | chưa có |
+| 2 | **Chọn dịch vụ**: Tự rửa hoặc Rửa tự động | Khách | Tự rửa hoặc Rửa tự động. Bỏ qua bước này nếu khu vực chỉ có một hình thức, hoặc loại xe chỉ có một hình thức (ví dụ xe máy chỉ tự rửa) | chưa có |
 | 3 | **Chọn gói** | Khách | Chỉ hiện các gói của hình thức và loại xe đã chọn, với giá của loại xe đó, kèm danh sách công đoạn và thời gian lấy từ quy trình của gói | chưa có |
-| 4 | Biển số, số điện thoại (chỉ khi camera **không** đọc được) | Khách | Không có biển số từ camera (trạm không có camera, camera hỏng, mất mạng): khách tự nhập hoặc bỏ qua, như trước | chưa có |
+| 4 | Biển số, số điện thoại (chỉ khi khách đã bỏ qua biển số ở bước 1) | Khách | Trạm không bắt buộc thông tin chủ xe và khách bỏ qua biển số ở bước 1: khách tự nhập hoặc bỏ qua, như trước. Đã có biển số (camera đọc hoặc khách gõ ở bước 1) thì không có bước này | chưa có |
 | 5 | **Trả tiền** | Khách | Kiosk tạo lượt. Khách quét mã QR (VietQR, MoMo, ZaloPay, VNPay) hoặc trả **tiền mặt**. Chỉ đi tiếp khi **máy chủ** báo đã trả | `waiting`, chưa trả rồi đã trả |
+
+Màn hình luôn có thanh 4 bước: **1. Nhận diện xe**, **2. Chọn dịch vụ**, **3. Thanh toán**, **4. Rửa xe**. Chủ trạm yêu cầu ngày 06/12/2026: nhận diện biển số bằng camera là bước đầu tiên, khách quen được chào, khách mới đăng ký, rồi mới chọn tự rửa hay rửa tự động.
 
 Thông tin chủ xe:
 
 - Bắt buộc hay được bỏ qua là cấu hình của WashConnect (`ownerInfo`: tắt, không bắt buộc, bắt buộc). **Mặc định bắt buộc** (chủ trạm đã chọn ngày 05/12/2026). Máy chủ chưa hỗ trợ lưu thông tin chủ xe thì kiosk không hỏi, để không thu dữ liệu mà không lưu được.
 - Họ tên gõ chữ in hoa không dấu (như trên thẻ ngân hàng), số điện thoại di động 10 số bắt đầu bằng 0.
-- Màn hình ghi rõ trạm lưu họ tên, số điện thoại và biển số để hỗ trợ và hoàn tiền khi cần. Khách bấm **Đồng ý và tiếp tục** là đồng ý.
+- Màn hình ghi rõ trạm lưu họ tên, số điện thoại và biển số để hỗ trợ và hoàn tiền khi cần. Khách bấm **Đăng ký và tiếp tục** là đồng ý.
 - Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách.
-- Khi bắt buộc mà khách nhập tay một biển số chưa đăng ký (trạm không có camera), kiosk không biết trước. Máy chủ báo lúc tạo lượt, kiosk tự chuyển sang màn hình điền thông tin chủ xe rồi tạo lại lượt với gói đã chọn. Lúc đó khách chưa bị thu tiền.
+- Khi bắt buộc mà khách nhập tay một biển số chưa đăng ký (camera không đọc được), kiosk không biết trước. Máy chủ báo lúc tạo lượt, kiosk tự chuyển sang màn hình điền thông tin chủ xe rồi tạo lại lượt với gói đã chọn. Lúc đó khách chưa bị thu tiền.
 
 Khi tạo lượt, kiosk gửi kèm loại xe để máy chủ tính đúng bảng giá. Máy chủ **chụp lại quy trình** của gói (các công đoạn và số giây đã tính theo Hệ thống, Đối tác, Trạm). Lượt đang chạy giữ bản chụp đó, đổi cấu hình sau không ảnh hưởng.
 
@@ -131,7 +133,7 @@ Super Admin, Đối tác, Nhân viên trạm, hàng đợi, hoàn tiền) là vi
 | Bước của quy trình | Kiosk làm gì | Bước ở tài liệu này |
 | --- | --- | --- |
 | 01 Xe đến | Camera đọc biển số, kiosk tự rời màn hình chờ | 1 |
-| 02 Nhận diện biển số, tra khách, xe, lịch sử | Máy chủ tra và trả về khách quen (tên đã che), loại xe. Biển chưa đăng ký thì **bắt buộc điền** họ tên, số điện thoại chủ xe (tài liệu cho phép tiếp tục như khách vãng lai, nhưng chủ trạm đã chọn bắt buộc) | 1, 1a, 1b, 1c |
+| 02 Nhận diện biển số, tra khách, xe, lịch sử | Bước 1 trên màn hình kiosk. Máy chủ tra và trả về khách quen (tên đã che), loại xe: kiosk chào "Xin kính chào quý khách". Biển chưa đăng ký thì **bắt buộc đăng ký** họ tên, số điện thoại chủ xe (tài liệu cho phép tiếp tục như khách vãng lai, nhưng chủ trạm đã chọn bắt buộc) | 1, 1a, 1b, 1c |
 | 03 Chọn hình thức rửa | Tự rửa hoặc Rửa tự động, chỉ hiện hình thức có gói cho loại xe | 2 |
 | 04 Dịch vụ và thanh toán | Chọn gói, trả bằng QR hoặc tiền mặt. Chỉ máy chủ xác nhận đã trả (PENDING, PROCESSING, PAID, FAILED, REFUNDED là trạng thái của WashConnect) | 3, 4, 5 |
 | 05 Phân khu vực rửa | Khu vực của chính kiosk. Máy đang bận hoặc xe trước chưa ra thì kiosk chưa bán | Bố trí tại trạm, WASH-05, EXIT-01 |

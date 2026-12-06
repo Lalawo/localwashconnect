@@ -19,7 +19,13 @@ Trên cùng màn hình luôn có dải màu cam ghi "BẢN THỬ TRÊN WEB". Kh�
 
 ## Thử những gì
 
-Trạm thử bán cả hai hình thức. Sau **Chạm để bắt đầu**, khách chọn **Tự rửa** hoặc **Rửa tự động**.
+Màn hình có thanh 4 bước: **1. Nhận diện xe**, **2. Chọn dịch vụ**, **3. Thanh toán**, **4. Rửa xe**. Bước đầu là camera đọc biển số
+(xem "Camera đọc biển số" bên dưới): khách quen được chào **"Xin kính chào quý khách"**, xe chưa đăng ký thì đăng ký. Trạm thử bán
+cả hai hình thức, nên sau bước 1 khách chọn **Tự rửa** hoặc **Rửa tự động**.
+
+Chạm **Chạm để bắt đầu** khi camera chưa đọc thì kiosk hiện "Đang nhận diện biển số xe" và chờ camera. Nút **Nhập biển số** để gõ
+tay khi camera không đọc được. Ở phần Camera của **Tình huống thử** có nút **Trạm không có camera**: khi đó chạm để bắt đầu là kiosk
+mời gõ biển số luôn.
 
 **Rửa tự động:** chọn gói, **Tiếp tục**, **Thanh toán**, rồi bấm nút đỏ **THỬ: giả lập tiền về** trên màn hình trả tiền.
 Sau đó màn hình tự chuyển: Tiến lên, Dừng lại, Đang rửa (có tên từng công đoạn: xịt nước, xịt xà phòng, chổi quay, xịt nước lần cuối),
@@ -35,12 +41,13 @@ khách đút tiền vào máy nhận tiền giấy: màn hình cộng dồn và 
 **THỬ: nhân viên bấm Đã thu** để giả lập khách trả cho nhân viên. Đã đút tiền rồi thì không đổi sang cách trả khác được, và bấm Hủy
 sẽ hỏi lại vì máy không trả lại tiền giấy (số tiền được ghi có cho khách).
 
-**Camera đọc biển số:** mở **Tình huống thử**, bấm một trong ba nút ở phần "Camera đọc biển số". Kiosk tự rời màn hình chờ,
-không cần chạm và không hỏi nhập biển số:
+**Camera đọc biển số:** mở **Tình huống thử**, bấm một trong ba nút ở phần "Camera đọc biển số" (như khi xe chạy vào). Kiosk tự
+rời màn hình chờ, không cần chạm và không hỏi nhập biển số:
 
-- **Khách quen 51K-123.45:** chào "Xin chào NGUYEN V. A." rồi vào thẳng chọn hình thức rửa.
-- **Xe chưa đăng ký 30A-999.99:** mời điền họ tên chủ xe (gõ không dấu) và số điện thoại rồi bấm **Đồng ý và tiếp tục**.
-  Điền rồi trả tiền xong, bấm lại nút này thì kiosk chào xe đó như khách quen.
+- **Khách quen 51K-123.45:** chào "Xin kính chào quý khách NGUYEN V. A." kèm biển số, rồi mời chọn dịch vụ ngay trên màn hình đó.
+- **Xe chưa đăng ký 30A-999.99:** báo xe chưa đăng ký, mời đăng ký họ tên chủ xe (gõ không dấu) và số điện thoại rồi bấm
+  **Đăng ký và tiếp tục**. Kiosk chào bằng tên vừa đăng ký (đã che) rồi mời chọn dịch vụ. Trả tiền xong, bấm lại nút này thì kiosk
+  chào xe đó như khách quen.
 - **Đọc chưa rõ 51K-128.45:** hỏi khách biển số có đúng không. Bấm **Không phải, sửa lại** để sửa bằng bàn phím trên màn hình.
 
 Ba nút ở phần "Xe chưa đăng ký thì hỏi thông tin chủ xe" đổi cài đặt: **Hỏi, bắt buộc điền** (mặc định, không có nút Bỏ qua;

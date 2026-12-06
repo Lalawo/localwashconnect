@@ -25,9 +25,10 @@ Làm lần lượt từ Bước 1 đến Bước 6. Bước 1 đến 3 làm đư
 1. Màn hình hiện "Chào mừng". Bấm **Cài đặt kiosk**.
 2. Giữ nguyên: Địa chỉ máy chủ = `demo`, Cách nối = **Máy giả lập**.
 3. Đặt **mã PIN nhân viên** (4 đến 8 chữ số, ghi lại để nhớ). Bấm **Lưu và khởi động**.
-4. Thử như một khách: Chạm để bắt đầu, chọn **Rửa tự động**, chọn gói, Tiếp tục, Thanh toán. Ở màn hình mã QR bấm nút đỏ
+4. Thử như một khách: Chạm để bắt đầu, bấm **Nhập biển số** và gõ `51K12345` (xe đã đăng ký sẵn trong chế độ thử), chọn
+   **Rửa tự động**, chọn gói, bấm **Tiếp tục**. Ở màn hình mã QR bấm nút đỏ
    **THỬ: giả lập tiền về**. Bạn sẽ thấy hướng dẫn tiến xe, đồng hồ rửa với tên từng công đoạn, rồi "Rửa xong".
-5. Thử **Tự rửa**: chọn Tự rửa, chọn gói, Thanh toán, chọn ô **Tiền mặt**, bấm các tờ tiền đỏ dưới chữ "CHẾ ĐỘ THỬ" cho đủ số tiền.
+5. Thử **Tự rửa**: làm lại bước nhận diện xe như trên, chọn Tự rửa, chọn gói, Tiếp tục, chọn ô **Tiền mặt**, bấm các tờ tiền đỏ dưới chữ "CHẾ ĐỘ THỬ" cho đủ số tiền.
    Màn hình hiện **BẮT ĐẦU RỬA**. Bấm vào để chạy lần lượt: xịt nước, xịt xà phòng, tự chà, xịt nước lần cuối, xác nhận xong.
    Mỗi công đoạn có đồng hồ đếm ngược. Thử cả nút **Tạm dừng** và **Xong bước này**.
 
@@ -87,15 +88,16 @@ trong khoảng 10 giây.
 
 ## Bước 5b. Camera nhận diện biển số (không bắt buộc)
 
-Có camera đọc biển số (ANPR) ở lối vào thì khách **không phải nhập biển số** và không phải chạm để bắt đầu: xe vừa vào, camera đọc
-được biển số là kiosk tự chuyển sang bước tiếp theo.
+Nhận diện xe là **bước 1** trên màn hình kiosk (thanh bước: 1. Nhận diện xe, 2. Chọn dịch vụ, 3. Thanh toán, 4. Rửa xe). Màn hình
+chờ mời khách chạy xe vào. Có camera đọc biển số (ANPR) ở lối vào thì khách **không phải nhập biển số** và không phải chạm để bắt
+đầu: xe vừa vào, camera đọc được biển số là kiosk tự chuyển sang bước tiếp theo.
 
 | Camera đọc được | Kiosk làm gì |
 | --- | --- |
-| Biển số của khách quen (đã đăng ký trên WashConnect) | Chào "Xin chào NGUYEN V. A." (tên đã che) rồi vào thẳng chọn hình thức rửa và gói |
-| Biển số chưa đăng ký | Mời điền **họ tên chủ xe và số điện thoại** (gõ không dấu, như tên trên thẻ ngân hàng). Khách bấm **Đồng ý và tiếp tục** là đồng ý cho trạm lưu. WashConnect tạo khách và xe khi tạo lượt, lần sau xe đó là khách quen. Mặc định khách phải điền mới đi tiếp được |
+| Biển số của khách quen (đã đăng ký trên WashConnect) | Chào **"Xin kính chào quý khách NGUYEN V. A."** (tên đã che) kèm biển số, rồi mời chọn Tự rửa hay Rửa tự động |
+| Biển số chưa đăng ký | Báo xe chưa đăng ký và mời **đăng ký họ tên chủ xe và số điện thoại** (gõ không dấu, như tên trên thẻ ngân hàng). Khách bấm **Đăng ký và tiếp tục** là đồng ý cho trạm lưu. Kiosk chào bằng tên vừa đăng ký rồi mời chọn dịch vụ. WashConnect tạo khách và xe khi tạo lượt, lần sau xe đó là khách quen. Mặc định khách phải đăng ký mới đi tiếp được |
 | Biển số nhưng chưa chắc chắn | Hỏi "Đây có đúng biển số xe của quý khách không?". Khách bấm **Đúng**, hoặc **Không phải, sửa lại** rồi sửa bằng bàn phím trên màn hình |
-| Không đọc được (không có camera, camera hỏng, mất mạng) | Như trước: khách chạm để bắt đầu, tới bước nhập biển số và số điện thoại thì tự nhập hoặc bỏ qua |
+| Không đọc được (không có camera, camera hỏng, mất mạng) | Khách chạm để bắt đầu: kiosk hiện "Đang nhận diện biển số xe" và vẫn chờ camera. Khách bấm **Nhập biển số** để gõ biển số ngay ở bước 1. Kiosk chưa biết biển gõ tay đã đăng ký chưa: nếu chưa, WashConnect báo lúc thanh toán và kiosk mời đăng ký trước khi thu tiền. Chỉ khi trạm không bắt buộc thông tin chủ xe thì khách mới bỏ qua được biển số |
 
 Sau đó khách chọn Tự rửa hay Rửa tự động, chọn gói rồi trả tiền như bình thường. Xe đi ra không làm kiosk tự chuyển bước, vì
 WashConnect chỉ báo cho kiosk các lần đọc ở chiều xe vào.

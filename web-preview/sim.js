@@ -243,6 +243,7 @@
     var paused = false;
     var detected = null;    // biển số camera vừa đọc
     var anprSeq = 0;
+    var anprOn = true;      // máy chủ có trả biển số camera đọc (false: trạm không có camera)
     // Thông tin chủ xe: máy chủ thật mặc định "required" (bắt buộc). owners: biển số đã đăng ký và họ tên chủ xe (như bảng xe của máy chủ).
     var ownerInfo = 'required';
     var owners = { '51K12345': 'NGUYEN VAN AN' };
@@ -528,6 +529,7 @@
       };
       if (notice) o.notice = notice;
       o.ownerInfo = ownerMode();
+      o.anpr = anprOn;
       if (detected && !s) o.detected = { id: detected.id, plateNumber: detected.plateNumber, displayPlate: detected.displayPlate,
         needsConfirmation: detected.needsConfirmation, registered: !!detected.customerName, customerName: detected.customerName,
         vehicleType: detected.customerName ? (vehicleOf[detected.plateNumber] || null) : null };
@@ -702,6 +704,7 @@
       detectPlate: function (kind) {
         step();
         if (s) return 'Đang có lượt rửa. Camera chỉ chào khách khi màn hình đang chờ.';
+        if (!anprOn) return 'Trạm đang không có camera. Bật lại camera ở phần Camera đọc biển số.';
         var plate = kind === 'new' ? '30A99999' : kind === 'unsure' ? '51K12845' : !kind || kind === 'known' ? '51K12345' : normPlate(kind);
         if (!plate) return 'Biển số không hợp lệ';
         var name = owners[plate];
@@ -713,6 +716,15 @@
       detectKnown: function () { return test.detectPlate('known'); },
       detectNew: function () { return test.detectPlate('new'); },
       detectUnsure: function () { return test.detectPlate('unsure'); },
+      /** Trạm có camera đọc biển số hay không (máy chủ trả 404 cho ANPR khi không có). */
+      setAnpr: function (on) {
+        anprOn = !!on;
+        if (!anprOn) detected = null;
+        log('GIẢ LẬP: ' + (anprOn ? 'trạm có camera đọc biển số' : 'trạm không có camera, khách gõ biển số'));
+        return '';
+      },
+      cameraOff: function () { return test.setAnpr(false); },
+      cameraOn: function () { return test.setAnpr(true); },
       /** Cấu hình ownerInfo trên WashConnect: off, optional, required. */
       setOwnerInfo: function (mode) { ownerInfo = mode; log('Cấu hình: thông tin chủ xe ' + mode); return ''; },
       ownerOf: function (plate) { return owners[normPlate(plate)] || null; },
@@ -831,7 +843,7 @@
         step();
         return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null,
           washModel: s ? s.washModel : null, method: s ? s.method : null, cashInserted: s ? s.cashInserted : 0, gateOpen: gateOpen(),
-          plateNumber: s ? s.plateNumber : null, owner: s ? s.owner : null, ownerInfo: ownerMode(),
+          plateNumber: s ? s.plateNumber : null, owner: s ? s.owner : null, ownerInfo: ownerMode(), anpr: anprOn,
           holdCar: !!m.holdCar, exitPending: !!exitWait, exits: exits.length, vehicleTypes: vehicleTypesOn.slice(), vehicleType: s ? s.vehicleType : null,
           'function': m.fn, functionLog: fnLog.slice(), strayCash: strayCash, models: modelsOn.slice() };
       }
@@ -872,7 +884,7 @@
     doc.body.appendChild(panel);
     var msg = '';
     // Việc làm được và thấy ngay trên màn hình kiosk thì đóng bảng lại cho dễ nhìn.
-    var CLOSE_AFTER = { carLeaves: 1, detectKnown: 1, detectNew: 1, detectUnsure: 1, pay: 1, note20: 1, note50: 1, expireQr: 1, skipWash: 1, skipStage: 1, expireStart: 1, staffCompleteStage: 1, staffExtendStage: 1, fault: 1, estopOn: 1 };
+    var CLOSE_AFTER = { carLeaves: 1, detectKnown: 1, detectNew: 1, detectUnsure: 1, cameraOff: 1, pay: 1, note20: 1, note50: 1, expireQr: 1, skipWash: 1, skipStage: 1, expireStart: 1, staffCompleteStage: 1, staffExtendStage: 1, fault: 1, estopOn: 1 };
 
     function draw() {
       var i = sim.test.info();
@@ -890,9 +902,11 @@
         (i.paused ? ' · <span class="tag bad">đang tạm ngưng bán</span>' : '') + '</p>' +
         '<div class="err" id="simMsg">' + h(msg) + '</div>' +
         '<h3>Camera đọc biển số</h3><div class="grid">' +
-        '<button data-t="detectKnown">Khách quen 51K-123.45</button>' +
-        '<button data-t="detectNew">Xe chưa đăng ký 30A-999.99</button>' +
-        '<button data-t="detectUnsure">Đọc chưa rõ 51K-128.45</button></div>' +
+        (i.anpr ? '<button data-t="detectKnown">Khách quen 51K-123.45</button>' +
+          '<button data-t="detectNew">Xe chưa đăng ký 30A-999.99</button>' +
+          '<button data-t="detectUnsure">Đọc chưa rõ 51K-128.45</button>' +
+          '<button class="quiet" data-t="cameraOff">Trạm không có camera (khách gõ biển số)</button>'
+          : '<button class="ok" data-t="cameraOn">Bật lại camera đọc biển số</button>') + '</div>' +
         '<h3>Xe chưa đăng ký thì hỏi thông tin chủ xe</h3><div class="grid">' +
         ownerBtn('required', 'Hỏi, bắt buộc điền') + ownerBtn('optional', 'Hỏi, cho bỏ qua') + ownerBtn('off', 'Không hỏi') + '</div>' +
         '<h3>Khách và tiền</h3><div class="grid">' +
@@ -920,8 +934,9 @@
         '<h3>Nhân viên</h3><div class="grid">' +
         '<button class="quiet" data-t="staff">Mở menu nhân viên (PIN ' + STAFF_PIN + ')</button>' +
         '<button class="ok" data-t="close">Đóng</button></div>' +
-        '<p class="hint">Đường đi bình thường: Chạm để bắt đầu, chọn Tự rửa hoặc Rửa tự động, chọn gói, bấm Thanh toán, rồi bấm nút đỏ "THỬ" ngay trên màn hình trả tiền. Với Tự rửa, bấm BẮT ĐẦU RỬA và làm theo từng bước. ' +
-        'Bấm một nút ở phần Camera để xem kiosk tự chuyển bước khi đọc được biển số, không phải nhập biển số.</p></div>';
+        '<p class="hint">Đường đi bình thường: bấm một nút ở phần Camera như khi xe chạy vào. Khách quen được chào "Xin kính chào quý khách", xe chưa đăng ký thì đăng ký. ' +
+        'Rồi chọn Tự rửa hoặc Rửa tự động, chọn gói, bấm Thanh toán, và bấm nút đỏ "THỬ" ngay trên màn hình trả tiền. Với Tự rửa, bấm BẮT ĐẦU RỬA và làm theo từng bước. ' +
+        'Chạm màn hình khi camera chưa đọc thì kiosk chờ camera, có nút Nhập biển số nếu camera không đọc được.</p></div>';
     }
     function open() { msg = ''; draw(); panel.classList.remove('hidden'); }
     function close() { panel.classList.add('hidden'); panel.innerHTML = ''; }

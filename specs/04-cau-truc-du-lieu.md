@@ -152,6 +152,9 @@ Khi camera vừa đọc biển số (chưa dùng cho lượt nào), trạng thá
 }
 ```
 
+`anpr` (luôn có) = máy chủ có trả biển số camera đọc; `false` khi máy chủ báo chưa hỗ trợ, lúc đó giao diện mời gõ biển số luôn thay vì
+chờ camera (ANPR-08).
+
 `registered` = biển đã đăng ký trên WashConnect (khi đó `customerName` là tên đã che, ví dụ "NGUYEN V. A.", và `vehicleType` là loại
 xe đã đăng ký). Giao diện dùng `id` để mỗi lần đọc chỉ tự chuyển màn hình một lần.
 

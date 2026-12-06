@@ -1,7 +1,7 @@
 'use strict';
 // Chạy đúng file giao diện của ứng dụng (app.js) trên bộ giả lập, với một DOM giả tối giản, rồi bấm như khách.
 // Kiểm cách các màn hình nối với nhau khi camera đọc biển số. Mã yêu cầu lấy từ specs/02-yeu-cau.md:
-// WEB-06, ANPR-06, ANPR-07, OWNER-01, OWNER-02, OWNER-05, VEH-01, VEH-02, WEB-08.
+// WEB-06, ANPR-06, ANPR-07, ANPR-08, ANPR-09, OWNER-01, OWNER-02, OWNER-05, VEH-01, VEH-02, WEB-08.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -77,15 +77,17 @@ function choosePackageAndPay(r, model, pkgId) {
   r.click('toContact');
 }
 
-test('WEB-06, ANPR-06: khách quen, camera đọc biển số thì tự chuyển bước, không hỏi nhập biển số', () => {
+test('WEB-06, ANPR-06, ANPR-09: khách quen, camera đọc biển số thì chào "Xin kính chào quý khách" rồi mời chọn dịch vụ', () => {
   const r = uiRig();
   assert.ok(r.has('start'), 'đang ở màn hình chờ');
   assert.equal(r.sim.test.detectKnown(), '');
   r.refresh();
   assert.ok(!r.has('start'), 'đã rời màn hình chờ mà khách không phải chạm');
-  assert.ok(r.has('model'), 'sang chọn hình thức rửa');
+  assert.ok(r.has('model'), 'sang chọn tự rửa hay rửa tự động');
   assert.match(r.text(), /51K-123\.45/);
-  assert.match(r.text(), /Xin chào NGUYEN V\. A\./);
+  assert.match(r.text(), /Xin kính chào quý khách NGUYEN V\. A\./);
+  assert.ok(r.text().indexOf('Xin kính chào quý khách') < r.text().indexOf('Mời quý khách chọn dịch vụ'), 'chào trước, rồi mới mời chọn dịch vụ');
+  assert.match(r.text(), /1\. Nhận diện xe.*2\. Chọn dịch vụ.*3\. Thanh toán.*4\. Rửa xe/);
   assert.ok(!/NGUYEN VAN AN/.test(r.html()), 'không hiện họ tên đầy đủ');
   choosePackageAndPay(r);
   assert.ok(!r.has('field'), 'không có bước nhập biển số');
@@ -98,12 +100,15 @@ test('WEB-06, ANPR-06: khách quen, camera đọc biển số thì tự chuyển
   assert.ok(r.has('cancel'), 'tới màn hình trả tiền');
 });
 
-test('WEB-06, OWNER-01: xe chưa đăng ký, khách điền thông tin chủ xe rồi chọn gói, trả tiền', () => {
+test('WEB-06, OWNER-01, ANPR-09: xe chưa đăng ký, khách đăng ký rồi được chào bằng tên, chọn gói, trả tiền', () => {
   const r = uiRig();
   r.sim.test.detectNew();
   r.refresh();
   assert.ok(r.has('ownerOk'), 'màn hình thông tin chủ xe');
   assert.match(r.text(), /Xe 30A-999\.99 chưa đăng ký với trạm/);
+  assert.match(r.text(), /Mời quý khách đăng ký/);
+  assert.match(r.text(), /Đăng ký và tiếp tục/);
+  assert.match(r.text(), /1\. Nhận diện xe/, 'vẫn ở bước 1');
   assert.match(r.text(), /đồng ý để trạm lưu họ tên, số điện thoại và biển số xe/);
   assert.ok(!r.has('ownerSkip'), 'mặc định bắt buộc nên không có nút Bỏ qua');
   assert.ok(!r.enabled('ownerOk'), 'chưa điền thì chưa bấm được');
@@ -114,8 +119,10 @@ test('WEB-06, OWNER-01: xe chưa đăng ký, khách điền thông tin chủ xe 
   assert.ok(!r.enabled('ownerOk'), 'số điện thoại chưa đủ 10 số');
   r.type('okey', '8');
   r.click('ownerOk');
-  assert.ok(r.has('model'), 'sang chọn hình thức rửa');
+  assert.ok(r.has('model'), 'sang chọn tự rửa hay rửa tự động');
   assert.match(r.text(), /30A-999\.99/);
+  assert.match(r.text(), /Xin kính chào quý khách TRAN T\. B\./, 'ANPR-09: chào bằng tên vừa đăng ký, đã che');
+  assert.doesNotMatch(r.text(), /TRAN THI BINH/, 'không hiện lại họ tên đầy đủ');
   choosePackageAndPay(r, 'SELF_WASH', 'SELF_BASIC');
   const info = r.sim.test.info();
   assert.equal(info.session, 'CREATING');
@@ -167,9 +174,64 @@ test('WEB-06, ANPR-07: camera đọc sai, khách sửa biển số', () => {
   assert.equal(r.sim.test.info().plateNumber, '51K12846');
 });
 
-test('WEB-06: không có camera thì khách chạm để bắt đầu và nhập biển số như trước', () => {
+test('ANPR-08: bước đầu là nhận diện xe: chạm khi camera chưa đọc thì chờ camera, đọc được thì tự đi tiếp', () => {
+  const r = uiRig();
+  assert.match(r.text(), /Mời quý khách chạy xe vào/);
+  assert.match(r.text(), /Camera sẽ tự nhận diện biển số xe/);
+  r.click('start');
+  assert.ok(!r.has('model') && !r.has('pkg'), 'chưa vào chọn dịch vụ khi chưa có biển số');
+  assert.match(r.text(), /Đang nhận diện biển số xe/);
+  assert.match(r.text(), /1\. Nhận diện xe/);
+  assert.ok(r.has('plateManual'), 'có nút gõ biển số khi camera không đọc được');
+  assert.ok(!r.has('plateSkip'), 'mặc định bắt buộc thông tin chủ xe nên không bỏ qua biển số được');
+  r.wait(1000);
+  assert.match(r.text(), /Đang nhận diện biển số xe/, 'vẫn chờ camera');
+  r.sim.test.detectKnown();
+  r.refresh();
+  assert.ok(r.has('model'), 'camera đọc được thì tự sang chọn dịch vụ');
+  assert.match(r.text(), /Xin kính chào quý khách NGUYEN V\. A\./);
+  choosePackageAndPay(r);
+  assert.equal(r.sim.test.info().plateSource, 'anpr');
+});
+
+test('ANPR-08: camera không đọc được thì khách gõ biển số ngay ở bước nhận diện, không hỏi lại lúc thanh toán', () => {
   const r = uiRig({ ownerInfo: 'optional' });
   r.click('start');
+  r.click('plateManual');
+  assert.match(r.text(), /Nhập biển số xe/);
+  assert.match(r.text(), /1\. Nhận diện xe/);
+  assert.ok(!r.enabled('plateFixDone'), 'chưa gõ thì chưa xong');
+  r.click('plateFixBack');
+  assert.match(r.text(), /Đang nhận diện biển số xe/, 'Quay lại về màn hình chờ camera');
+  r.click('plateManual');
+  r.type('key', '30A12345');
+  r.click('plateFixDone');
+  assert.ok(r.has('model'), 'sang chọn dịch vụ');
+  assert.match(r.text(), /Xin kính chào quý khách/);
+  assert.match(r.text(), /30A-123\.45/);
+  choosePackageAndPay(r);
+  assert.ok(!r.has('field'), 'không hỏi biển số, số điện thoại lần nữa');
+  assert.equal(r.sim.test.info().session, 'CREATING');
+  assert.equal(r.sim.test.info().plateSource, 'manual');
+  assert.equal(r.sim.test.info().plateNumber, '30A12345');
+});
+
+test('ANPR-08: máy chủ chưa có camera thì chạm bắt đầu là mời gõ biển số luôn, không chờ camera', () => {
+  const r = uiRig();
+  r.sim.test.setAnpr(false);
+  r.refresh();
+  assert.doesNotMatch(r.text(), /Camera sẽ tự nhận diện/);
+  r.click('start');
+  assert.match(r.text(), /Nhập biển số xe/);
+  assert.doesNotMatch(r.text(), /Đang nhận diện/);
+  r.click('plateFixBack');
+  assert.ok(r.has('start'), 'Quay lại về màn hình chờ');
+});
+
+test('ANPR-08: trạm không bắt buộc thông tin chủ xe thì được bỏ qua biển số, rồi nhập hoặc bỏ qua lúc thanh toán như trước', () => {
+  const r = uiRig({ ownerInfo: 'optional' });
+  r.click('start');
+  r.click('plateSkip');
   choosePackageAndPay(r);
   assert.ok(r.has('field', 'plate'), 'có bước nhập biển số và số điện thoại');
   r.type('key', '30A12345');
@@ -178,14 +240,15 @@ test('WEB-06: không có camera thì khách chạm để bắt đầu và nhập
   assert.equal(r.sim.test.info().plateNumber, '30A12345');
 });
 
-test('WEB-06: camera đọc được biển số khi khách đang chọn gói thì gắn vào, bỏ bước nhập biển số', () => {
-  const r = uiRig();
+test('WEB-06: khách đã bỏ qua biển số, camera đọc được khi đang chọn gói thì gắn vào, bỏ bước nhập biển số', () => {
+  const r = uiRig({ ownerInfo: 'optional' });
   r.click('start');
+  r.click('plateSkip');
   r.click('model', 'AUTOMATIC_WASH');
   r.sim.test.detectKnown();
   r.refresh();
   assert.ok(r.has('pkg'), 'vẫn ở màn hình chọn gói, không bị nhảy màn hình');
-  assert.match(r.text(), /Xin chào NGUYEN V\. A\./);
+  assert.match(r.text(), /Xin kính chào quý khách NGUYEN V\. A\./);
   r.click('pkg', 'BASIC');
   r.click('toContact');
   assert.equal(r.sim.test.info().session, 'CREATING');
@@ -227,19 +290,19 @@ test('WEB-06, OWNER-02: tắt thì không hỏi thông tin chủ xe', () => {
 test('WEB-06, OWNER-05: bắt buộc, khách nhập tay biển số chưa đăng ký thì sang thẳng màn hình điền rồi tạo lại lượt', () => {
   const r = uiRig();
   r.click('start');
-  choosePackageAndPay(r, 'AUTOMATIC_WASH', 'STANDARD');
+  r.click('plateManual');
   r.type('key', '60A55555');
-  r.click('field', 'phone');
-  r.type('key', '0933333333');
-  r.click('pay');
+  r.click('plateFixDone');
+  choosePackageAndPay(r, 'AUTOMATIC_WASH', 'STANDARD');
   r.wait(1000);
   assert.ok(!r.has('cancel'), 'chưa có mã thanh toán');
   r.refresh();
   assert.ok(r.has('ownerOk'), 'tự sang màn hình thông tin chủ xe, khách không phải bấm gì');
   assert.match(r.text(), /Xe 60A-555\.55 chưa đăng ký với trạm/);
-  assert.match(r.text(), /0933333333/, 'số điện thoại đã nhập được giữ lại');
   assert.ok(!r.has('ownerSkip'), 'máy chủ bắt buộc nên không bỏ qua được');
   r.type('okey', 'VO THI HOA');
+  r.click('ofield', 'phone');
+  r.type('okey', '0933333333');
   r.click('ownerOk');
   assert.equal(r.sim.test.info().session, 'CREATING', 'tạo lại lượt ngay, không phải chọn lại gói');
   r.wait(1000);
@@ -262,8 +325,9 @@ test('WEB-06, OWNER-05: máy chủ đòi thông tin chủ xe mà giao diện kh�
 });
 
 test('VEH-01, WEB-08: trạm rửa xe máy và ô tô, không có camera: hỏi loại xe, chỉ hiện gói và giá của loại xe đó', () => {
-  const r = uiRig({ vehicleTypes: ['motorcycle', 'car'] });
+  const r = uiRig({ vehicleTypes: ['motorcycle', 'car'], ownerInfo: 'optional' });
   r.click('start');
+  r.click('plateSkip');
   assert.match(r.text(), /Xe của quý khách là loại nào/);
   assert.ok(r.has('vtype', 'motorcycle') && r.has('vtype', 'car'));
   assert.match(r.text(), /Từ 15\.000 đ/, 'giá thấp nhất của xe máy');
@@ -322,6 +386,9 @@ test('VEH-01, OWNER-01: xe chưa đăng ký ở trạm nhiều loại xe: điề
 test('VEH-01: trạm chỉ rửa ô tô thì không hỏi loại xe', () => {
   const r = uiRig();
   r.click('start');
+  r.click('plateManual');
+  r.type('key', '30A12345');
+  r.click('plateFixDone');
   assert.doesNotMatch(r.text(), /loại nào/);
   assert.ok(r.has('model'));
 });

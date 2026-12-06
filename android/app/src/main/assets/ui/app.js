@@ -116,7 +116,7 @@
   function resetLocal() {
     ui.screen = 'attract'; ui.model = null; ui.pkgId = null; ui.opts = {}; ui.plate = ''; ui.phone = ''; ui.field = 'plate'; ui.plateTouched = false; ui.plateFromCamera = false;
     ui.cam = null; ui.plateOk = false; ui.ownerName = ''; ui.ownerDone = false; ui.ownerForced = false; ui.ofield = 'name'; ui.wantPay = false;
-    ui.vtype = null; ui.vtypeFromCam = false; ui.vtypeAsked = false;
+    ui.vtype = null; ui.vtypeFromCam = false; ui.vtypeAsked = false; ui.plateSkipped = false;
   }
 
   // ---------- Biển số camera đọc và thông tin chủ xe ----------
@@ -130,6 +130,12 @@
   /** Khách giữ nguyên biển camera đọc (không sửa). */
   function camPlate() { return !!ui.cam && ui.plate === ui.cam.plateNumber; }
   function needPlateCheck() { return !!ui.cam && ui.cam.needsConfirmation && !ui.plateOk; }
+  /** Bước 1 (nhận diện xe) chưa xong: camera chưa đọc, khách chưa gõ biển số, cũng chưa bỏ qua (ANPR-08). */
+  function needPlate() { return !ui.cam && !ui.plateOk && !ui.plateSkipped; }
+  /** Máy chủ có trả biển số camera đọc. Máy chủ báo chưa có thì mời gõ biển số luôn, không chờ camera. */
+  function hasCamera() { return snap.anpr !== false; }
+  /** Che họ tên như máy chủ che tên khách quen: TRAN THI BINH thành TRAN T. B. (OWNER-04). */
+  function maskName(n) { var w = String(n || '').replace(/^ +| +$/g, '').split(/ +/); return w[0] + w.slice(1).map(function (x) { return ' ' + x.charAt(0) + '.'; }).join(''); }
   /** Hỏi thông tin chủ xe khi biển camera đọc chưa đăng ký, khi khách đã sửa biển (chưa biết đăng ký chưa), hoặc khi máy chủ đòi. */
   function needOwner() {
     if (ui.ownerDone || ownerMode() === 'off') return false;
@@ -144,8 +150,9 @@
     // Xe đã đăng ký: máy chủ biết loại xe, không hỏi lại (VEH-02).
     if (!ui.vtype && d.vehicleType && vtypes().indexOf(d.vehicleType) >= 0) { ui.vtype = d.vehicleType; ui.vtypeFromCam = true; }
   }
-  /** Bước tiếp theo: xác nhận biển số, thông tin chủ xe, rồi chọn hình thức và gói; đã chọn gói thì sang trả tiền. */
+  /** Bước tiếp theo: nhận diện xe (biển số), xác nhận biển số, đăng ký chủ xe, rồi chọn dịch vụ và gói; đã chọn gói thì sang trả tiền. */
   function proceed() {
+    if (needPlate()) { ui.screen = hasCamera() ? 'scan' : 'plateFix'; ui.field = 'plate'; return; }
     if (needPlateCheck()) { ui.screen = 'plateCheck'; return; }
     if (needOwner()) { ui.screen = 'owner'; ui.ofield = nameOk(ui.ownerName) && !phoneOk(ui.phone) ? 'phone' : 'name'; return; }
     if (ui.wantPay && pkg()) { doPay(); return; }
@@ -164,7 +171,7 @@
   function watchCam() {
     var d = snap.detected;
     if (!d || !d.id || d.id === ui.camSeen || snap.session || snap.blockReason || snap.setup || snap.startError) return;
-    if (ui.screen === 'attract') { resetLocal(); useCam(d); ui.lastTouch = Date.now(); proceed(); }
+    if (ui.screen === 'attract' || ui.screen === 'scan') { resetLocal(); useCam(d); ui.lastTouch = Date.now(); proceed(); }
     else if (!ui.cam && !ui.plateTouched && (ui.screen === 'vtype' || ui.screen === 'model' || ui.screen === 'packages')) {
       useCam(d);
       if (ui.screen === 'vtype' && ui.vtype) proceed();   // xe đã đăng ký: biết loại xe rồi, không cần khách chọn
@@ -216,9 +223,10 @@
   }
 
   // ---------- Màn hình ----------
-  function steps3(n) {
-    var names = ['1. Chọn gói', '2. Thanh toán', '3. Rửa xe'];
-    return '<div class="steps3">' + names.map(function (t, i) { return '<div class="' + (i === n ? 'on' : '') + '">' + t + '</div>'; }).join('') + '</div>';
+  /** Thanh bước (ANPR-08): 0 nhận diện xe, 1 chọn dịch vụ, 2 thanh toán, 3 rửa xe. Bước đã qua có dấu ✓. */
+  function stepBar(n) {
+    var names = ['1. Nhận diện xe', '2. Chọn dịch vụ', '3. Thanh toán', '4. Rửa xe'];
+    return '<div class="stepbar">' + names.map(function (t, i) { return '<div class="' + (i === n ? 'on' : i < n ? 'done' : '') + '">' + (i < n ? '✓ ' : '') + t + '</div>'; }).join('') + '</div>';
   }
 
   function vAttract() {
@@ -227,15 +235,18 @@
       var extra = snap.blockReason === 'machine_busy' && snap.machine && snap.machine.remainingS > 0 ? '<p class="sub">Còn khoảng ' + Math.ceil(snap.machine.remainingS / 60) + ' phút</p>' : '';
       return '<div class="center"><div class="icon">⏳</div><h1>' + b[0] + '</h1><p class="sub">' + b[1] + '</p>' + extra + '</div>';
     }
-    var d = snap.detected;
-    var hello = d ? '<p class="sub">Xin chào' + (d.customerName ? ' ' + esc(d.customerName) : '') + '</p><div class="plate">' + esc(d.displayPlate || d.plateNumber) + '</div>' : '';
+    // Bước 1 là nhận diện xe (ANPR-08): mời chạy xe vào, camera tự đọc biển số. Khách đã quay lại sau khi camera đọc thì chào kèm biển số.
+    var d = snap.detected, cam = hasCamera();
     var ms = models(), both = ms.length > 1, self = !both && ms[0] === 'SELF_WASH';
     var cash = (snap.methods || []).indexOf('cash') >= 0;
-    var title = both ? 'Rửa xe' : self ? 'Tự rửa xe' : 'Rửa xe tự động';
-    var sub = both ? 'Chọn Tự rửa hoặc Rửa tự động · Trả tiền · Rửa xe'
-      : self ? 'Chọn gói · Trả tiền · Tự rửa theo từng bước có đếm giờ'
-      : 'Chọn gói · ' + (cash ? 'Trả tiền' : 'Quét mã trả tiền') + ' · Máy tự rửa';
-    return '<div class="center" data-act="start">' + hello + '<h1>' + title + '</h1><p class="sub">' + sub + '</p>' +
+    var svc = both ? 'Tự rửa hoặc Rửa tự động' : self ? 'Tự rửa' : 'Rửa tự động';
+    var top = d
+      ? '<p class="sub">Xin kính chào quý khách' + (d.customerName ? ' ' + esc(d.customerName) : '') + '</p><div class="plate">' + esc(d.displayPlate || d.plateNumber) + '</div>'
+      : '<div class="icon">' + (cam ? '📷' : '🚗') + '</div>';
+    var title = d ? (both ? 'Rửa xe' : self ? 'Tự rửa xe' : 'Rửa xe tự động') : cam ? 'Mời quý khách chạy xe vào' : 'Xin kính chào quý khách';
+    var sub = d ? '' : cam ? 'Camera sẽ tự nhận diện biển số xe' : 'Chạm để bắt đầu, nhập biển số xe rồi chọn dịch vụ';
+    return '<div class="center" data-act="start">' + top + '<h1>' + title + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') +
+      '<p class="small mt2">1. Nhận diện xe · 2. Chọn dịch vụ: ' + svc + ' · 3. Thanh toán · 4. Rửa xe</p>' +
       '<button class="big pulse mt4" data-act="start">Chạm để bắt đầu</button>' +
       '<p class="small mt4">' + (cash ? 'Nhận chuyển khoản, ví điện tử và tiền mặt · ' : '') + esc(snap.bayName || '') + '</p></div>';
   }
@@ -250,7 +261,7 @@
         '<div class="name">' + info.name + '</div><p>' + info.desc + '</p>' +
         '<div class="from">' + (from != null ? 'Từ ' + vnd(from) : '') + ' · ' + ps.length + ' gói</div></div>';
     }).join('');
-    return steps3(0) + camBar() + '<h2>Quý khách muốn rửa theo cách nào?</h2><div class="models">' + cards + '</div>' +
+    return stepBar(1) + greet() + '<h2>Mời quý khách chọn dịch vụ</h2><div class="models">' + cards + '</div>' +
       '<div class="row end"><button class="ghost" data-act="' + backFrom('model') + '">Quay lại</button></div>';
   }
 
@@ -263,7 +274,7 @@
       return '<div class="model vt' + (ui.vtype === t ? ' sel' : '') + '" data-act="vtype" data-id="' + esc(t) + '"><div class="mi">' + info.icon + '</div>' +
         '<div class="name">' + info.name + '</div><div class="from">' + (from != null ? 'Từ ' + vnd(from) : '') + '</div></div>';
     }).join('');
-    return steps3(0) + camBar() + '<h2>Xe của quý khách là loại nào?</h2><div class="models' + (vtypes().length > 2 ? ' three' : '') + '">' + cards + '</div>' +
+    return stepBar(1) + greet() + '<h2>Xe của quý khách là loại nào?</h2><div class="models' + (vtypes().length > 2 ? ' three' : '') + '">' + cards + '</div>' +
       '<div class="row end"><button class="ghost" data-act="home">Quay lại</button></div>';
   }
 
@@ -286,23 +297,39 @@
     var opts = p && (p.options || []).length ? '<div class="opts">' + p.options.map(function (o) {
       return '<div class="opt ' + (ui.opts[o.code] ? 'sel' : '') + '" data-act="opt" data-id="' + esc(o.code) + '">' + (ui.opts[o.code] ? '✓ ' : '+ ') + esc(o.name) + ' · ' + vnd(o.price) + '</div>';
     }).join('') + '</div>' : '';
-    return steps3(0) + camBar() + '<h2>' + title + '</h2><div class="pkgs">' + cards + '</div>' + opts +
+    return stepBar(1) + greet() + '<h2>' + title + '</h2><div class="pkgs">' + cards + '</div>' + opts +
       '<div class="row end"><button class="ghost" data-act="' + backFrom('packages') + '">Quay lại</button>' +
       '<div class="total">' + (p ? 'Tổng: ' + vnd(total()) : '') + '</div>' +
       '<button class="ok" data-act="toContact" ' + (p ? '' : 'disabled') + '>Tiếp tục</button></div>';
   }
 
-  /** Dòng nhỏ trên màn hình chọn gói: biển số camera đọc, khách quen thì chào bằng tên máy chủ đã che. */
-  function camBar() {
+  /**
+   * Đầu các màn hình chọn dịch vụ (ANPR-09): "Xin kính chào quý khách" kèm tên và biển số. Khách quen: tên máy chủ đã che.
+   * Khách vừa đăng ký: tên vừa điền, che cùng cách. Biển khách tự gõ: chưa biết là ai nên chỉ kèm biển số.
+   */
+  function greet() {
     var vt = multiType() && ui.vtype && VTYPES[ui.vtype] ? VTYPES[ui.vtype].icon + ' ' + VTYPES[ui.vtype].name : '';
-    if (!ui.cam || !ui.plate) return vt ? '<div class="cambar">' + vt + '</div>' : '';
-    var hi = camPlate() && ui.cam.registered && ui.cam.customerName ? ' · Xin chào ' + esc(ui.cam.customerName) : '';
-    return '<div class="cambar">📷 Biển số <b>' + esc(fmtPlate(ui.plate)) + '</b>' + (vt ? ' · ' + vt : '') + hi + '</div>';
+    if (!ui.plate) return vt ? '<div class="cambar">' + vt + '</div>' : '';
+    var name = camPlate() && ui.cam.registered && ui.cam.customerName ? ui.cam.customerName
+      : ownerMode() !== 'off' && ui.ownerDone && nameOk(ui.ownerName) ? maskName(ui.ownerName) : '';
+    return '<div class="greet"><div class="hi">Xin kính chào quý khách' + (name ? ' <b>' + esc(name) + '</b>' : '') + '</div>' +
+      '<div class="tags"><span class="pl">' + (camPlate() ? '📷 ' : '') + esc(fmtPlate(ui.plate)) + '</span>' + (vt ? '<span class="vt">' + vt + '</span>' : '') + '</div></div>';
+  }
+
+  // Bước 1 khi khách chạm màn hình mà camera chưa đọc được biển số (ANPR-08). Camera đọc được thì tự đi tiếp.
+  function vScan() {
+    var skip = ownerMode() !== 'required';
+    return stepBar(0) + '<div class="center"><div class="icon pulse">📷</div><h2>Đang nhận diện biển số xe…</h2>' +
+      '<p class="sub">Vui lòng chạy xe vào trước camera. Đọc được biển số, màn hình tự chuyển sang bước tiếp theo.</p>' +
+      '<p class="small mt2">Camera không đọc được thì bấm <b>Nhập biển số</b>.</p>' +
+      '<div class="row choices mt4"><button class="ghost" data-act="home">Quay lại</button>' +
+      (skip ? '<button class="quiet" data-act="plateSkip">Bỏ qua</button>' : '') +
+      '<button class="ok" data-act="plateManual">Nhập biển số</button></div></div>';
   }
 
   // Camera đọc chưa chắc chắn: khách xác nhận bằng một chạm, sai thì sửa (ANPR-07).
   function vPlateCheck() {
-    return '<div class="center"><p class="sub">📷 Camera vừa đọc được biển số</p><div class="plate">' + esc(fmtPlate(ui.plate)) + '</div>' +
+    return stepBar(0) + '<div class="center"><p class="sub">📷 Camera vừa đọc được biển số</p><div class="plate">' + esc(fmtPlate(ui.plate)) + '</div>' +
       '<h2>Đây có đúng biển số xe của quý khách không?</h2>' +
       '<div class="row choices"><button class="ghost" data-act="plateNo">Không phải, sửa lại</button><button class="ok" data-act="plateYes">Đúng</button></div>' +
       '<button class="quiet mt4" data-act="' + (ui.wantPay ? 'toPackages' : 'home') + '">Quay lại</button></div>';
@@ -311,7 +338,10 @@
   function vPlateFix() {
     var keys = PLATE_ROWS.map(function (r) { return r.split('').map(function (c) { return '<button data-act="key" data-id="' + c + '">' + c + '</button>'; }).join(''); }).join('') +
       '<button class="wide" data-act="key" data-id="DEL">⌫ Xóa</button>';
-    return steps3(0) + '<h2>Sửa biển số xe</h2><p class="small">Camera đọc là ' + esc(ui.cam ? ui.cam.displayPlate || ui.cam.plateNumber : '') + '. Chạm các phím để sửa cho đúng biển số trên xe.</p>' +
+    var head = ui.cam
+      ? '<h2>Sửa biển số xe</h2><p class="small">Camera đọc là ' + esc(ui.cam.displayPlate || ui.cam.plateNumber) + '. Chạm các phím để sửa cho đúng biển số trên xe.</p>'
+      : '<h2>Nhập biển số xe</h2><p class="small">' + (hasCamera() ? 'Camera chưa đọc được biển số.' : 'Trạm chưa có camera đọc biển số.') + ' Chạm các phím để nhập biển số trên xe.</p>';
+    return stepBar(0) + head +
       '<div class="row fields"><div class="fcol"><div class="label">Biển số xe</div><div class="field sel">' + (esc(ui.plate) || '<em>Ví dụ 51A12345</em>') + '</div></div></div>' +
       '<div class="keys">' + keys + '</div><div class="grow"></div>' +
       '<div class="row end"><button class="ghost" data-act="plateFixBack">Quay lại</button>' +
@@ -332,14 +362,14 @@
     var len = ui.ownerName.length, nameCls = len > 26 ? ' long2' : len > 17 ? ' long' : '';
     // Biển camera đọc mà máy chủ báo chưa đăng ký, hoặc máy chủ đòi: chắc chắn chưa đăng ký. Khách đã sửa biển số: chưa biết.
     var known = ui.ownerForced || (camPlate() && !ui.cam.registered);
-    return (known ? '<h2 class="owner">Xe ' + plate + 'chưa đăng ký với trạm</h2>'
+    return stepBar(0) + (known ? '<h2 class="owner">Xe ' + plate + 'chưa đăng ký với trạm</h2><p class="small">Mời quý khách đăng ký họ tên và số điện thoại chủ xe. Lần sau camera nhận ra xe, trạm chào quý khách ngay.</p>'
       : '<h2 class="owner">Thông tin chủ xe ' + plate + '</h2><p class="small">Xe đã đăng ký với trạm thì thông tin cũ được giữ nguyên.</p>') +
       '<div class="row fields"><div class="fcol"><div class="label">Họ và tên chủ xe (gõ không dấu)</div><div class="field' + nameCls + (ui.ofield === 'name' ? ' sel' : '') + '" data-act="ofield" data-id="name">' + (esc(ui.ownerName) || '<em>Ví dụ NGUYEN VAN AN</em>') + '</div></div>' +
       '<div class="fcol"><div class="label">Số điện thoại</div><div class="field ' + (ui.ofield === 'phone' ? 'sel' : '') + '" data-act="ofield" data-id="phone">' + (esc(ui.phone) || '<em>Ví dụ 0901234567</em>') + '</div></div></div>' +
       keys +
-      '<p class="consent">Bấm <b>Đồng ý và tiếp tục</b> là quý khách đồng ý để trạm lưu họ tên, số điện thoại và biển số xe để hỗ trợ, hoàn tiền khi cần và nhận ra xe ở lần sau.</p><div class="grow"></div>' +
+      '<p class="consent">Bấm <b>Đăng ký và tiếp tục</b> là quý khách đồng ý để trạm lưu họ tên, số điện thoại và biển số xe để hỗ trợ, hoàn tiền khi cần và nhận ra xe ở lần sau.</p><div class="grow"></div>' +
       '<div class="row end ownerbtns"><button class="ghost" data-act="ownerBack">Quay lại</button>' + (canSkip ? '<button class="quiet" data-act="ownerSkip">Bỏ qua</button>' : '') +
-      '<button class="ok" data-act="ownerOk"' + (ready ? '' : ' disabled') + '>Đồng ý và tiếp tục</button></div>';
+      '<button class="ok" data-act="ownerOk"' + (ready ? '' : ' disabled') + '>Đăng ký và tiếp tục</button></div>';
   }
 
   function vContact() {
@@ -350,7 +380,7 @@
     var note = d && ui.plateFromCamera && ui.plate === d.plateNumber
       ? '<p class="small">📷 Camera đã đọc biển số xe của quý khách. Nếu sai, chạm vào ô biển số để sửa.</p>'
       : '<p class="small">Để trạm gửi lại tiền hoặc lượt rửa cho đúng quý khách nếu máy gặp sự cố.</p>';
-    return steps3(0) + '<h2>Biển số xe và số điện thoại <span class="small">(không bắt buộc)</span></h2>' + note +
+    return stepBar(1) + '<h2>Biển số xe và số điện thoại <span class="small">(không bắt buộc)</span></h2>' + note +
       '<div class="row fields"><div class="fcol"><div class="label">Biển số xe</div><div class="field ' + (ui.field === 'plate' ? 'sel' : '') + '" data-act="field" data-id="plate">' + (esc(ui.plate) || '<em>Ví dụ 51A12345</em>') + '</div></div>' +
       '<div class="fcol"><div class="label">Số điện thoại</div><div class="field ' + (ui.field === 'phone' ? 'sel' : '') + '" data-act="field" data-id="phone">' + (esc(ui.phone) || '<em>Ví dụ 0901234567</em>') + '</div></div></div>' +
       '<div class="keys">' + keys + '</div><div class="grow"></div>' +
@@ -376,7 +406,7 @@
       '<span>Chủ tài khoản</span><b>' + esc(p.accountName || '') + '</b><span>Nội dung</span><b>' + esc(p.transferContent || '') + '</b></div>' : '';
     var demo = snap.demo ? '<button class="bad" data-act="demoPay">THỬ: giả lập tiền về</button>' : '';
     var qrNote = snap.demo ? '<p class="qrnote">Mã QR mẫu của chế độ thử, không dùng để trả tiền</p>' : '';
-    return steps3(1) + '<div class="pay panel"><div class="qrbox"><div class="qr">' + qrSvg(p.qrString) + '</div>' + qrNote + '</div>' +
+    return stepBar(2) + '<div class="pay panel"><div class="qrbox"><div class="qr">' + qrSvg(p.qrString) + '</div>' + qrNote + '</div>' +
       '<div class="info">' + tabs + '<div>Gói ' + esc(s.packageName) + '</div><div class="amount">' + vnd(s.amount) + '</div>' +
       '<p>' + how + '</p>' + kv +
       '<p class="small">Màn hình tự chuyển khi tiền về, thường mất vài giây.</p>' +
@@ -408,7 +438,7 @@
       if (c.staff) demo += '<button class="bad demostaff" data-act="demoPay">THỬ: nhân viên bấm Đã thu</button>';
       demo = '<div class="demobtns">' + demo + '</div>';
     }
-    return steps3(1) + '<div class="pay panel"><div class="qrbox"><div class="cashbox">' + box + '</div>' + demo + '</div>' +
+    return stepBar(2) + '<div class="pay panel"><div class="qrbox"><div class="cashbox">' + box + '</div>' + demo + '</div>' +
       '<div class="info">' + tabs + '<div>Gói ' + esc(s.packageName) + '</div><div class="amount">' + vnd(s.amount) + '</div>' +
       '<p>' + how + '</p>' + note +
       '<p class="small">Màn hình tự chuyển khi ' + (c.acceptor ? 'đủ tiền' : 'nhân viên xác nhận đã thu') + '.</p>' +
@@ -570,6 +600,7 @@
     if (ui.screen === 'contact') return vContact();
     if (ui.screen === 'plateCheck') return vPlateCheck();
     if (ui.screen === 'plateFix') return vPlateFix();
+    if (ui.screen === 'scan') return vScan();
     if (ui.screen === 'owner') return vOwner();
     return vAttract();
   }
@@ -618,14 +649,23 @@
       case 'opt': ui.opts[id] = !ui.opts[id]; break;
       case 'toContact':
         if (!pkg()) break;
-        // Camera đã đọc biển số thì không hỏi nhập biển số, sang thẳng trả tiền (qua xác nhận, thông tin chủ xe nếu cần).
-        if (ui.cam) { ui.wantPay = true; proceed(); break; }
+        // Đã có biển số ở bước 1 (camera đọc hoặc khách gõ) thì không hỏi lại, sang thẳng trả tiền (qua xác nhận, thông tin chủ xe nếu cần).
+        if (ui.cam || ui.plateOk) { ui.wantPay = true; proceed(); break; }
         ui.screen = 'contact';
         break;
       case 'toPackages': ui.screen = 'packages'; ui.wantPay = false; break;
       case 'plateYes': ui.plateOk = true; proceed(); break;
       case 'plateNo': ui.screen = 'plateFix'; ui.field = 'plate'; break;
-      case 'plateFixBack': ui.plate = ui.cam ? ui.cam.plateNumber : ui.plate; ui.screen = ui.cam ? 'plateCheck' : 'packages'; break;
+      case 'plateFixBack':
+        if (ui.cam) { ui.plate = ui.cam.plateNumber; ui.screen = 'plateCheck'; }
+        else if (hasCamera()) { ui.plate = ''; ui.screen = 'scan'; }
+        else resetLocal();
+        break;
+      case 'plateManual': ui.plate = ''; ui.field = 'plate'; ui.screen = 'plateFix'; break;
+      case 'plateSkip':
+        if (ownerMode() === 'required') break;
+        ui.plateSkipped = true; proceed();
+        break;
       case 'plateFixDone':
         if (ui.plate.length < 5) break;
         ui.plateOk = true; ui.plateTouched = true; ui.ownerDone = false;

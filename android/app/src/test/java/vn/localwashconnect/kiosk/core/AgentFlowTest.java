@@ -116,12 +116,13 @@ public class AgentFlowTest extends AgentTestBase {
         waitFor("rửa xong sau khôi phục", 30000, () -> Agent.COMPLETED.equals(state(r2.agent)) || r2.agent.snapshot().optJSONObject("session") == null);
     }
 
-    /** ANPR-01, ANPR-02, ANPR-04 */
+    /** ANPR-01, ANPR-02, ANPR-04, ANPR-08 */
     @Test public void anpr_detectedPlate_prefilled_and_linkedToVisit() throws Exception {
         Rig r = rig(null, null, null);
         waitSalesOpen(r);
         r.backend.simulateDetection("51K12345", "Anh N*** V** A");
         waitFor("kiosk thấy biển số", 6000, () -> r.agent.snapshot().has("detected"));
+        assertTrue("máy chủ có camera: giao diện chờ camera đọc biển số", r.agent.snapshot().optBoolean("anpr"));
         JSONObject d = r.agent.snapshot().optJSONObject("detected");
         assertEquals("51K12345", d.optString("plateNumber"));
         assertEquals("Anh N*** V** A", d.optString("customerName"));
@@ -152,13 +153,14 @@ public class AgentFlowTest extends AgentTestBase {
         assertEquals("0901234567", r.backend.lastCreateBody.optString("customerPhone"));
     }
 
-    /** ANPR-03: máy chủ chưa có ANPR thì vẫn bán, khách nhập tay */
+    /** ANPR-03: máy chủ chưa có ANPR thì vẫn bán, khách nhập tay. ANPR-08: giao diện biết để mời gõ biển số luôn */
     @Test public void anpr_unsupported_fallsBackToManual() throws Exception {
         DemoBackend b = new DemoBackend();
         b.ownerInfo = "optional"; // chỉ kiểm nguồn biển số; thông tin chủ xe kiểm ở OwnerInfoTest
         Rig r = rig(b, null, null, null);
         r.backend.anprSupported = false;
         waitSalesOpen(r);
+        waitFor("biết máy chủ chưa có camera", 5000, () -> !r.agent.snapshot().optBoolean("anpr", true));
         Thread.sleep(300);
         assertTrue(!r.agent.snapshot().has("detected"));
         assertNull(r.agent.select("BASIC", List.of(), "vietqr", "30A99999", null));

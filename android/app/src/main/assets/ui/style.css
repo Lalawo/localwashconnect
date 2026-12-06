@@ -82,10 +82,12 @@ button:disabled { opacity: .45; }
 .method.sel { border-color: var(--brand); background: #e0ebff; color: var(--brand); }
 .count { font-size: calc(var(--u) * 3); color: var(--muted); margin-top: auto; padding-top: calc(var(--u) * 1); }
 .count b { color: var(--bad); font-size: calc(var(--u) * 3.6); }
-.steps3 { display: flex; margin: 0 0 calc(var(--u) * 2); flex: none; }
-.steps3 div { flex: 1; background: rgba(255,255,255,.12); border-radius: calc(var(--u) * 5); padding: calc(var(--u) * 1); text-align: center; font-size: calc(var(--u) * 2.2); }
-.steps3 div + div { margin-left: calc(var(--u) * 1.6); }
-.steps3 div.on { background: var(--brand2); color: #001122; font-weight: 700; }
+/* Thanh 4 bước: Nhận diện xe, Chọn dịch vụ, Thanh toán, Rửa xe */
+.stepbar { display: flex; margin: 0 0 calc(var(--u) * 1.4); flex: none; }
+.stepbar div { flex: 1; background: rgba(255,255,255,.12); border-radius: calc(var(--u) * 5); padding: calc(var(--u) * .7) calc(var(--u) * .6); text-align: center; font-size: calc(var(--u) * 2.2); line-height: 1.25; }
+.stepbar div + div { margin-left: calc(var(--u) * 1.6); }
+.stepbar div.on { background: var(--brand2); color: #001122; font-weight: 700; }
+.stepbar div.done { background: rgba(0,180,216,.3); }
 
 .arrow { line-height: 0; margin: calc(var(--u) * 1) 0; }
 .arrow svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); fill: currentColor; display: block; }
@@ -218,6 +220,15 @@ button:disabled { opacity: .45; }
 .sheet.confirm .grid button { font-size: calc(var(--u) * 3); min-height: calc(var(--u) * 10); }
 
 /* ----- Biển số camera đọc, xác nhận biển số, thông tin chủ xe ----- */
+/* Lời chào đầu màn hình chọn dịch vụ: "Xin kính chào quý khách" kèm tên và biển số */
+.greet { display: flex; align-items: center; flex-wrap: wrap; flex: none; margin: -.4u 0 calc(var(--u) * 1.8); background: rgba(255,255,255,.1);
+  border-radius: var(--r); padding: calc(var(--u) * 1.2) calc(var(--u) * 2.4); }
+.greet .hi { flex: 1 1 auto; font-size: calc(var(--u) * 4.2); font-weight: 700; line-height: 1.2; margin: calc(var(--u) * .3) calc(var(--u) * 2) calc(var(--u) * .3) 0; }
+.greet .hi b { color: var(--brand2); white-space: nowrap; }
+.greet .tags { display: flex; align-items: center; flex: none; margin: calc(var(--u) * .3) 0; }
+.greet .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); padding: calc(var(--u) * .2) calc(var(--u) * 1.6); font-size: calc(var(--u) * 3.2); font-weight: 800; letter-spacing: .08em;
+  white-space: nowrap; font-family: "Roboto Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+.greet .vt { margin-left: calc(var(--u) * 1.6); font-size: calc(var(--u) * 2.8); white-space: nowrap; }
 .cambar { align-self: flex-start; background: rgba(255,255,255,.12); border-radius: calc(var(--u) * 4); padding: calc(var(--u) * .8) calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.5); margin: -.4u 0 calc(var(--u) * 1.6); flex: none; }
 .cambar b { letter-spacing: .06em; }
 .choices { justify-content: center; flex: none; }
@@ -228,7 +239,7 @@ h2 .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); pa
   font-family: "Roboto Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
 .field.long { font-size: calc(var(--u) * 3.2); letter-spacing: .04em; }
 .field.long2 { font-size: calc(var(--u) * 2.5); letter-spacing: 0; }
-.qwerty { margin-top: calc(var(--u) * 1.6); flex: none; }
+.qwerty { margin-top: calc(var(--u) * 1.2); flex: none; }
 .krow { display: flex; justify-content: center; }
 .krow + .krow { margin-top: calc(var(--u) * 1); }
 .krow button { flex: 0 0 9.1%; padding: 0; min-height: calc(var(--u) * 7.6); font-size: calc(var(--u) * 3.2); background: rgba(255,255,255,.16); }
@@ -236,7 +247,7 @@ h2 .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); pa
 .krow button.space { flex-basis: 39.1%; background: rgba(255,255,255,.24); font-size: calc(var(--u) * 2.6); }
 .krow button.del { flex-basis: 19.1%; background: rgba(255,255,255,.3); font-size: calc(var(--u) * 2.6); }
 .krow button.next { flex-basis: 29.1%; background: var(--brand); font-size: calc(var(--u) * 2.4); padding: 0 calc(var(--u) * 1.2); line-height: 1.15; }
-.consent { font-size: calc(var(--u) * 2.3); opacity: .85; margin: calc(var(--u) * 1.4) 0 0; flex: none; line-height: 1.35; }
+.consent { font-size: calc(var(--u) * 2.3); opacity: .85; margin: calc(var(--u) * 1) 0 0; flex: none; line-height: 1.35; }
 
 /* ----- Màn hình dọc (app.js thêm lớp "portrait" vào thẻ html) ----- */
 .portrait .banner { font-size: calc(var(--u) * 2); letter-spacing: 0; }
@@ -258,7 +269,14 @@ h2 .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); pa
 .portrait .sheet .two { grid-template-columns: 1fr; }
 .portrait .tips div { font-size: calc(var(--u) * 2.4); }
 .portrait .models { flex-direction: column; }
-.portrait .model + .model { margin-left: 0; margin-top: calc(var(--u) * 3); }
+.portrait .model + .model { margin-left: 0; margin-top: calc(var(--u) * 2); }
+.portrait .model { padding: calc(var(--u) * 2.6) calc(var(--u) * 3); }
+.portrait .model .mi { font-size: calc(var(--u) * 10); }
+.portrait .stepbar div { font-size: calc(var(--u) * 1.9); padding: calc(var(--u) * .7) calc(var(--u) * .3); }
+.portrait .stepbar div + div { margin-left: calc(var(--u) * 1); }
+.portrait .greet { padding: calc(var(--u) * 1) calc(var(--u) * 2); }
+.portrait .greet .hi { font-size: calc(var(--u) * 3.4); }
+.portrait .greet .pl { font-size: calc(var(--u) * 2.8); }
 .portrait .methods.many { flex-wrap: wrap; }
 .portrait .methods.many .method { flex: 1 0 28%; margin-bottom: calc(var(--u) * 1); }
 .portrait .cashbox { width: 100%; min-height: calc(var(--u) * 24); }

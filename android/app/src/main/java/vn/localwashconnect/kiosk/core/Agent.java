@@ -1721,6 +1721,8 @@ public final class Agent {
                 "vehicleType", det.optJSONObject("vehicle") == null ? null : J.str(det.optJSONObject("vehicle"), "vehicleType")));
         }
         J.put(snap, "ownerInfo", ownerInfoMode());
+        // Máy chủ có trả biển số camera đọc không (ANPR-08): không thì giao diện mời gõ biển số luôn thay vì chờ camera.
+        J.put(snap, "anpr", mono() >= anprRetryAt);
         if (sid != null) {
             boolean self = isSelf();
             JSONObject s = J.o("id", sid, "state", recovering ? "RECOVERING" : state,
