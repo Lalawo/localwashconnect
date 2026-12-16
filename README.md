@@ -54,6 +54,8 @@ web-preview/sim.js                Bộ giả lập máy chủ và máy rửa cho
 tools/plc-simulator.js            Máy rửa giả nói Modbus TCP, chạy trên máy tính để thử qua mạng LAN
 ```
 
+`wash-kiosk/` là ứng dụng Kiosk Frontend riêng (Next.js, TypeScript) cho quy trình ANPR 5 bước: Nhận diện xe, Chọn dịch vụ, Thanh toán, Rửa xe, Hoàn thành. Có chế độ Demo với thiết bị giả lập và adapter để nối ANPR, thanh toán, máy rửa. Xem [wash-kiosk/README.md](wash-kiosk/README.md).
+
 ## Thêm một loại máy rửa mới
 
 Viết một lớp mới theo `MachineDriver`, rồi thêm một nhánh trong `KioskApp.startAgent()`.

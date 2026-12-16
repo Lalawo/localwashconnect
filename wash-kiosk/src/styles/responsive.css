@@ -1,0 +1,19 @@
+/*
+ * Giao diện thiết kế trên khung 1920 × 1080 (16:9). KioskLayout co giãn cả khung theo màn hình thật
+ * (giữ tỷ lệ, viền đen nếu màn hình khác tỷ lệ), nên mọi kích thước bên trong dùng px cố định.
+ */
+.kiosk-viewport {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #050f1f;
+}
+.kiosk-stage {
+  width: 1920px;
+  height: 1080px;
+  flex: none;
+  transform-origin: center center;
+}

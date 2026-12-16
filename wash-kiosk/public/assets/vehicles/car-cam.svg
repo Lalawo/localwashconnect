@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 682" width="1040" height="682">
+  <!-- Ảnh minh họa camera ANPR (chế độ Demo): ô tô đi vào khoang rửa -->
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1b2e"/><stop offset="1" stop-color="#1a2f4d"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22344f"/><stop offset="1" stop-color="#0c1626"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf4"/><stop offset=".55" stop-color="#b7c3d3"/><stop offset="1" stop-color="#6d7c91"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d4a6e"/><stop offset="1" stop-color="#0f1d30"/></linearGradient>
+    <radialGradient id="lamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#cfe8ff"/><stop offset="1" stop-color="#cfe8ff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1040" height="682" fill="url(#wall)"/>
+  <rect y="430" width="1040" height="252" fill="url(#floor)"/>
+  <!-- khung buồng rửa -->
+  <g fill="#2a4365" opacity=".8"><rect x="70" y="40" width="34" height="420"/><rect x="936" y="40" width="34" height="420"/><rect x="70" y="40" width="900" height="30"/></g>
+  <g fill="#38bdf8" opacity=".25"><rect x="104" y="70" width="10" height="360"/><rect x="926" y="70" width="10" height="360"/></g>
+  <g stroke="#facc15" stroke-width="8" opacity=".55"><line x1="230" y1="640" x2="300" y2="470"/><line x1="810" y1="640" x2="740" y2="470"/></g>
+  <!-- bóng xe -->
+  <ellipse cx="520" cy="590" rx="330" ry="34" fill="#000" opacity=".45"/>
+  <!-- thân xe nhìn từ phía trước -->
+  <path d="M250 420 Q262 300 340 262 L700 262 Q778 300 790 420 L812 470 Q820 560 790 580 L250 580 Q220 560 228 470 Z" fill="url(#body)"/>
+  <path d="M330 272 Q372 196 430 186 L610 186 Q668 196 710 272 Z" fill="url(#glass)" stroke="#9fb0c6" stroke-width="6"/>
+  <path d="M350 268 Q388 206 436 198 L520 198 L470 268 Z" fill="#fff" opacity=".08"/>
+  <rect x="236" y="566" width="80" height="52" rx="10" fill="#111827"/><rect x="724" y="566" width="80" height="52" rx="10" fill="#111827"/>
+  <!-- đèn -->
+  <path d="M262 380 L380 392 L372 430 L256 420 Z" fill="#dbeafe"/><path d="M778 380 L660 392 L668 430 L784 420 Z" fill="#dbeafe"/>
+  <circle cx="312" cy="405" r="60" fill="url(#lamp)" opacity=".7"/><circle cx="728" cy="405" r="60" fill="url(#lamp)" opacity=".7"/>
+  <!-- lưới tản nhiệt -->
+  <rect x="400" y="396" width="240" height="56" rx="14" fill="#1f2937"/>
+  <g stroke="#475569" stroke-width="4"><line x1="410" y1="410" x2="630" y2="410"/><line x1="410" y1="424" x2="630" y2="424"/><line x1="410" y1="438" x2="630" y2="438"/></g>
+  <!-- biển số -->
+  <rect x="402" y="474" width="236" height="62" rx="6" fill="#fff" stroke="#111" stroke-width="5"/>
+  <text x="520" y="518" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="700" text-anchor="middle" fill="#111">51H-123.45</text>
+  <!-- khung ANPR -->
+  <rect x="388" y="462" width="264" height="86" rx="6" fill="none" stroke="#22c55e" stroke-width="5"/>
+  <rect x="388" y="418" width="200" height="38" rx="6" fill="#22c55e"/>
+  <text x="400" y="445" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#052e16">PLATE · 97%</text>
+  <rect x="216" y="168" width="608" height="460" rx="10" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="14 10"/>
+  <rect x="216" y="132" width="146" height="34" rx="6" fill="#38bdf8"/>
+  <text x="228" y="157" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" fill="#082f49">4W · CAR</text>
+</svg>

@@ -1,0 +1,33 @@
+name: Kiosk Next.js (wash-kiosk)
+
+on:
+  push:
+    branches: [main]
+    paths: ['wash-kiosk/**', '.github/workflows/wash-kiosk.yml']
+  pull_request:
+    paths: ['wash-kiosk/**', '.github/workflows/wash-kiosk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wash-kiosk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: wash-kiosk/package-lock.json
+      - run: npm ci
+      - name: Kiểm tra kiểu TypeScript
+        run: npm run typecheck
+      - name: Kiểm thử máy trạng thái và hành trình khách (Demo Mode)
+        run: npm test
+      - name: Build
+        run: npm run build

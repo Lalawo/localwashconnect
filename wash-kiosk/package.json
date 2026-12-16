@@ -1,0 +1,32 @@
+{
+  "name": "wash-kiosk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kiosk Self-Service Car Wash tích hợp ANPR: 5 bước Nhận diện xe, Chọn dịch vụ, Thanh toán, Rửa xe, Hoàn thành",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20.9" },
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "framer-motion": "^15.0.3",
+    "next": "16.5.2",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
