@@ -4,11 +4,13 @@
   "private": true,
   "description": "Kiosk Self-Service Car Wash tích hợp ANPR: 5 bước Nhận diện xe, Chọn dịch vụ, Thanh toán, Rửa xe, Hoàn thành",
   "license": "UNLICENSED",
-  "engines": { "node": ">=20.9" },
+  "engines": {
+    "node": ">=20.9"
+  },
   "scripts": {
     "dev": "next dev -p 3100",
     "build": "next build",
-    "start": "next start -p 3100",
+    "start": "next start -p ${PORT:-3100}",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

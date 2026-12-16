@@ -30,6 +30,13 @@ Mode là chuỗi mẫu, quét không chuyển tiền. Thêm `?demoSpeed=40` vào
 Cấu hình qua biến môi trường (xem `.env.example`): `NEXT_PUBLIC_KIOSK_MODE=demo|live`, Kiosk ID, Wash Site ID, tên trạm, hotline,
 địa chỉ Kiosk Backend / API Gateway, WebSocket trạng thái máy rửa.
 
+## Deploy (Railpack, Vibe Host, Railway...)
+
+- Thư mục gốc của dịch vụ: `wash-kiosk` (có sẵn `railpack.json`).
+- Build: `npm ci && npm run build`. Start: `npm start` (nghe cổng `PORT` máy chủ cấp, mặc định 3100).
+- Biến `NEXT_PUBLIC_*` được gắn vào lúc build: đổi chúng thì phải build lại.
+- Trang kiosk: `/kiosk` (trang gốc tự chuyển tới đó).
+
 ## Ảnh màn hình (1920 × 1080)
 
 | | Ô tô (4W) | Xe máy (2W) |
