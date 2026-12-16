@@ -14,6 +14,9 @@ Kiosk hỗ trợ hai cách nối. Chọn trong menu **Cài đặt kết nối** 
 
 ## Cách 1: PLC có Modbus TCP (khuyên dùng)
 
+Chương trình mẫu chạy trọn chu trình máy rửa theo bảng này (ESP32 và Structured Text cho PLC), kèm bảng I/O, khóa liên động và mã lỗi:
+[`firmware/may-rua/README.md`](../firmware/may-rua/README.md).
+
 Kiosk là Modbus TCP client, PLC là server (cổng 502). Lập trình viên PLC ánh xạ bảng dưới vào chương trình PLC.
 
 ### Kiosk ghi (Holding Register, FC06/FC16)

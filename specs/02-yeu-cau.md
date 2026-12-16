@@ -132,6 +132,7 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | PLC-02 | Máy từ chối lệnh (đang lỗi) thì kiosk báo lỗi, không coi là đang rửa | Gửi lệnh khi máy lỗi thì nhận lỗi | tự động |
 | PLC-04 | Bảng thanh ghi có thêm: bảng KẾ HOẠCH công đoạn, lệnh bật chức năng tự rửa kèm số giây tối đa, chức năng đang bật, bộ đếm xung của máy nhận tiền giấy | Ghi kế hoạch rồi lệnh chạy: máy giả lập chạy đúng kế hoạch và báo số thứ tự công đoạn | tự động |
 | PLC-03 | Mất kết nối máy rửa quá 6 giây thì ngừng bán | Rút dây mạng PLC: màn hình báo tạm ngưng | tay |
+| PLC-05 | Chương trình mẫu cho bộ điều khiển máy rửa (`firmware/may-rua`) chạy trọn chu trình theo bảng thanh ghi: chờ xe đúng vạch, rửa theo kế hoạch, cổng về gốc, giữ HOÀN TẤT tới khi xe ra; khóa liên động tới/lùi; lỗi rơ le nhiệt, hành trình, xe rời vạch, mất nước, dừng khẩn; từ chối lệnh máy không làm được | Biên dịch lõi C, nói Modbus TCP với nó bằng client của kiosk: đủ các nhánh trên | tự động |
 
 ## Vận hành
 
