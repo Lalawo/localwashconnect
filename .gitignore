@@ -8,3 +8,4 @@ local.properties
 .idea/
 web-preview/dist/
 javac.*.args
+firmware/may-rua/host/may_rua_host
