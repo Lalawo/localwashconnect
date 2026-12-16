@@ -81,21 +81,33 @@ Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc 
 ## Cách 1: chạy trên Vibe Hosting (Nhân Hòa)
 
 Repo này chạy thẳng được trên Vibe Hosting, không cần build trước và không cần cơ sở dữ liệu.
+Gói nào cũng đủ (Starter 2 GB RAM đã dư): bản thử chỉ là một máy chủ web rất nhẹ, không cài thêm gói nào, dùng khoảng 50 MB RAM.
+Với gói Builder (5 Project), bản thử chiếm 1 Project, còn 4 Project cho việc khác, ví dụ máy chủ WashConnect sau này.
 
-Điền các ô của Project như sau (ô nào trang Vibe không có thì bỏ qua):
+**Bước 1. Cho Vibe đọc được repo.** Repo `Lalawo/localwashconnect` đang để **riêng tư (private)**, nên không dán
+đường dẫn Git suông được. Khi tạo Project, chọn nguồn **GitHub** rồi bấm **Kết nối GitHub** (Connect GitHub), đăng nhập
+tài khoản `Lalawo` và cho phép Vibe đọc repo `localwashconnect` (chọn "Only select repositories" rồi tích repo này là đủ).
+Kết nối kiểu này thì Vibe cũng nhận được tín hiệu mỗi lần có mã mới để tự triển khai lại.
+
+**Bước 2. Điền các ô của Project** (ô nào trang Vibe không có thì bỏ qua):
 
 | Ô | Điền |
 | --- | --- |
-| Nguồn code | `https://github.com/Lalawo/localwashconnect.git` |
+| Loại ứng dụng / Runtime | `Node.js`, bản 22 trở lên |
+| Repo | `Lalawo/localwashconnect` |
 | Nhánh (Branch) | `main` |
-| Build Type | `Railpack` |
+| Build Type | `Railpack` (nếu không có thì chọn `Dockerfile`, repo có sẵn `Dockerfile`) |
 | Cổng ứng dụng (Port) | `3000` |
 | Biến môi trường (Environment variables) | Để trống, không cần biến nào |
-| Lệnh cài đặt, lệnh build, lệnh chạy (nếu có ô) | Để trống, Vibe tự nhận ra |
+| Lệnh cài đặt, lệnh build | Để trống |
+| Lệnh chạy (nếu có ô và bắt buộc điền) | `npm start` |
 | Health check (nếu có ô) | `/healthz` |
-| Auto deploy (nếu có) | Bật, để mỗi lần mã cập nhật Vibe tự chạy bản mới |
+| Auto deploy (nếu có) | Bật, để mỗi lần mã lên nhánh `main` Vibe tự chạy bản mới |
 
-Sau đó bấm **Deploy** (Triển khai), chờ khoảng 1 đến 3 phút rồi mở tên miền của Project.
+**Bước 3.** Bấm **Deploy** (Triển khai), chờ khoảng 1 đến 3 phút rồi mở tên miền Vibe cấp cho Project.
+
+**Bước 4 (không bắt buộc). Gắn tên miền riêng.** Trong phần Domain của Project, thêm tên miền (ví dụ `thu.tenmien.vn`),
+rồi ở nơi quản lý tên miền tạo bản ghi DNS theo đúng hướng dẫn Vibe hiện ra. Vibe tự cấp và gia hạn SSL (https) miễn phí.
 
 Kiểm tra nhanh: mở `https://<tên-miền>/healthz`, thấy chữ `ok` là máy chủ đang chạy.
 
@@ -103,12 +115,12 @@ Nếu trang không lên:
 
 1. Mở **Logs** của Project. Dòng đúng là `Bản thử kiosk localwashconnect đang chạy ở cổng 3000`.
 2. Thấy dòng đó mà trang vẫn không mở được: kiểm tra ô Cổng ứng dụng đã là `3000` chưa.
-3. Không thấy dòng đó: chụp màn hình phần chữ đỏ trong Logs và gửi lại cho người hỗ trợ kỹ thuật.
-
-Gói nhỏ nhất (512 MB RAM) là đủ: bản thử chỉ là một máy chủ web rất nhẹ, không cài thêm gói nào.
+3. Báo lỗi không tìm thấy repo hoặc không có quyền: làm lại Bước 1, nhớ tích repo `localwashconnect`.
+4. Không thấy dòng đó: chụp màn hình phần chữ đỏ trong Logs và gửi lại cho người hỗ trợ kỹ thuật.
 
 Vì sao Vibe tự chạy được: ở thư mục gốc có `package.json` với lệnh `start` là `node web-preview/server.js`,
-và `railpack.json` ghi rõ đây là ứng dụng Node. Máy chủ nghe ở cổng lấy từ biến `PORT`, nếu không có thì dùng `3000`.
+`railpack.json` ghi rõ đây là ứng dụng Node, và `Dockerfile` cho nơi nào chỉ chạy Docker. Máy chủ nghe ở cổng lấy từ
+biến `PORT`, nếu không có thì dùng `3000`.
 
 ## Cách 2: chạy trên máy tính của bạn
 

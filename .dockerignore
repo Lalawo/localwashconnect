@@ -1,0 +1,6 @@
+.git
+node_modules
+android/.gradle
+android/app/build
+web-preview/dist
+*.apk
