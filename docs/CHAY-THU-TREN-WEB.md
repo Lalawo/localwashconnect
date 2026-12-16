@@ -84,17 +84,21 @@ Repo này chạy thẳng được trên Vibe Hosting, không cần build trướ
 Gói nào cũng đủ (Starter 2 GB RAM đã dư): bản thử chỉ là một máy chủ web rất nhẹ, không cài thêm gói nào, dùng khoảng 50 MB RAM.
 Với gói Builder (5 Project), bản thử chiếm 1 Project, còn 4 Project cho việc khác, ví dụ máy chủ WashConnect sau này.
 
-**Bước 1. Cho Vibe đọc được repo.** Repo `Lalawo/localwashconnect` đang để **riêng tư (private)**, nên không dán
-đường dẫn Git suông được. Khi tạo Project, chọn nguồn **GitHub** rồi bấm **Kết nối GitHub** (Connect GitHub), đăng nhập
-tài khoản `Lalawo` và cho phép Vibe đọc repo `localwashconnect` (chọn "Only select repositories" rồi tích repo này là đủ).
-Kết nối kiểu này thì Vibe cũng nhận được tín hiệu mỗi lần có mã mới để tự triển khai lại.
+**Bước 1. Chọn nguồn code.** Repo `Lalawo/localwashconnect` để **công khai (public)**, nên chỉ cần chọn nguồn **Git**
+và dán `https://github.com/Lalawo/localwashconnect.git`, không cần đăng nhập. Nếu Vibe có nút **Kết nối GitHub** thì dùng nút đó
+cũng được, lợi hơn ở chỗ Vibe tự triển khai lại mỗi lần có mã mới.
+
+Nếu sau này chuyển repo về **riêng tư (private)**, Vibe sẽ báo `could not read Username for 'https://github.com'`. Khi đó
+cấp quyền đọc bằng một trong hai cách: tạo khóa SSH ở mục **SSH Keys** của Vibe, thêm Public key vào **Settings, Deploy keys**
+của repo (không tích quyền ghi) rồi đổi đường dẫn thành `git@github.com:Lalawo/localwashconnect.git`; hoặc tạo Fine-grained
+token chỉ đọc (Contents: Read-only) cho đúng repo này và dùng đường dẫn `https://<mã>@github.com/Lalawo/localwashconnect.git`.
 
 **Bước 2. Điền các ô của Project** (ô nào trang Vibe không có thì bỏ qua):
 
 | Ô | Điền |
 | --- | --- |
 | Loại ứng dụng / Runtime | `Node.js`, bản 22 trở lên |
-| Repo | `Lalawo/localwashconnect` |
+| Repo / Git URL | `https://github.com/Lalawo/localwashconnect.git` |
 | Nhánh (Branch) | `main` |
 | Build Type | `Railpack` (nếu không có thì chọn `Dockerfile`, repo có sẵn `Dockerfile`) |
 | Cổng ứng dụng (Port) | `3000` |
@@ -115,7 +119,7 @@ Nếu trang không lên:
 
 1. Mở **Logs** của Project. Dòng đúng là `Bản thử kiosk localwashconnect đang chạy ở cổng 3000`.
 2. Thấy dòng đó mà trang vẫn không mở được: kiểm tra ô Cổng ứng dụng đã là `3000` chưa.
-3. Báo lỗi không tìm thấy repo hoặc không có quyền: làm lại Bước 1, nhớ tích repo `localwashconnect`.
+3. Báo `could not read Username` hoặc không có quyền: repo đang riêng tư, làm theo đoạn cuối Bước 1.
 4. Không thấy dòng đó: chụp màn hình phần chữ đỏ trong Logs và gửi lại cho người hỗ trợ kỹ thuật.
 
 Vì sao Vibe tự chạy được: ở thư mục gốc có `package.json` với lệnh `start` là `node web-preview/server.js`,
