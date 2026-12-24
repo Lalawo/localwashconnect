@@ -21,6 +21,7 @@ const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8'
 const FILES = {
   'style.css': path.join(UI_DIR, 'style.css'),
   'app.js': path.join(UI_DIR, 'app.js'),
+  'station.js': path.join(UI_DIR, 'station.js'),
   'qrcode.js': path.join(UI_DIR, 'qrcode.js'),
   'sim.js': path.join(__dirname, 'sim.js'),
 };

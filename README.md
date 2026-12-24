@@ -10,6 +10,8 @@ thì kiosk mời điền họ tên chủ xe và số điện thoại để WashC
 
 Gói, giá, quy trình rửa, tên và số giây của từng công đoạn đều cấu hình trên WashConnect. Kiosk tự tải về, không viết cứng.
 
+Một phần mềm, hai mô hình, chọn lúc cài đặt: **Mô hình 1** mỗi khoang một màn hình; **Mô hình 2** một màn hình dùng chung cho 2 đến 8 khoang.
+
 - **Đặc tả (nguồn sự thật, làm theo spec-driven development):** xem [specs/](specs/README.md)
 - **Chạy thử trên web (không cần thiết bị, không cần máy rửa):** xem [docs/CHAY-THU-TREN-WEB.md](docs/CHAY-THU-TREN-WEB.md)
 - **Cài lên thiết bị:** xem [docs/HUONG-DAN-CAI-DAT.md](docs/HUONG-DAN-CAI-DAT.md)
@@ -37,6 +39,7 @@ Gói, giá, quy trình rửa, tên và số giây của từng công đoạn đ�
 android/app/src/main/java/vn/localwashconnect/kiosk/
   core/   Lõi, không phụ thuộc Android (chạy kiểm thử trên máy tính được)
     Agent.java            Máy trạng thái lượt rửa, đồng bộ máy chủ, lệnh từ xa, tiền mặt
+    BayGroup.java         Mô hình 2: các khoang của một màn hình, mỗi khoang một Agent
     StageEngine.java      Đồng hồ từng công đoạn (cùng công thức với máy chủ)
     Functions.java        Mã chức năng tự rửa: nước, xà phòng, chổi...
     Backend.java          Giao diện API thiết bị của WashConnect
@@ -49,6 +52,7 @@ android/app/src/main/java/vn/localwashconnect/kiosk/
     ModbusTcpClient.java  Modbus TCP
   app/    Phần Android: màn hình, chế độ kiosk, tự mở khi bật máy, SQLite
 android/app/src/main/assets/ui/   Giao diện cảm ứng (HTML/CSS/JS), dùng chung cho ứng dụng và bản thử trên web
+  station.js                      Mô hình 2: gộp trạng thái các khoang thành sơ đồ trạm
 web-preview/server.js             Máy chủ web của bản thử (npm start, cổng 3000)
 web-preview/sim.js                Bộ giả lập máy chủ và máy rửa cho bản thử trên web, không nằm trong APK
 tools/plc-simulator.js            Máy rửa giả nói Modbus TCP, chạy trên máy tính để thử qua mạng LAN

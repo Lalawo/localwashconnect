@@ -306,6 +306,16 @@ public final class Agent {
 
     public JSONObject snapshot() { return snapshot; }
 
+    /** Mô hình 2: biển số camera của khoang này vừa đọc đã được dùng cho lượt ở một khoang khác, không chào lại (STA-04). */
+    public void releaseDetection(String eventId) {
+        if (eventId == null || eventId.isEmpty()) return;
+        post(() -> {
+            if (detection == null || !eventId.equals(J.str(detection, "eventId"))) return;
+            usedAnprEventId = eventId;
+            detection = null;
+        });
+    }
+
     // ----- Chức năng nhân viên -----
     public void staffSetPaused(boolean paused) {
         post(() -> { store.putString("paused_local", paused ? "1" : "0"); store.audit("staff", paused ? "pause" : "resume"); });
@@ -1376,6 +1386,7 @@ public final class Agent {
         machine = st;
         machineSeen = true;
         watchExit(prev, st);
+        watchButtons(prev, st);
         if (prev.online && !st.online) {
             machineOfflineSince = mono();
             emit("plc.offline", visitIdOrNull(), "error", null, st.offlineReason, null);
@@ -1395,6 +1406,33 @@ public final class Agent {
                 emit("machine.recovered", null, "info", null, null, null);
         }
         if (sid != null && !recovering && !isSelf() && (POSITIONING.equals(state) || WASHING.equals(state))) syncWithMachine();
+    }
+
+    /** Số lần bấm mới. Bộ đếm lùi hoặc nhảy xa là bộ điều khiển vừa khởi động lại, không phải khách bấm: bỏ qua. */
+    private static int newPresses(int before, int after) {
+        if (before < 0 || after < 0) return 0;
+        int d = (after - before) & 0xffff;
+        return d > 20 ? 0 : d;
+    }
+
+    /**
+     * Nút bấm tại khoang (BTN-01, BTN-02): khách ở trong khoang không phải quay lại màn hình. Đi đúng con đường của nút trên
+     * màn hình, nên cùng một luật: chưa trả tiền thì nút không có tác dụng, chưa đủ thời gian tối thiểu thì chưa sang bước được.
+     */
+    private void watchButtons(MachineStatus prev, MachineStatus st) {
+        if (!set.bayButtons || !prev.online || !st.online || recovering || sid == null || !isSelf()) return;
+        boolean go = newPresses(prev.startPresses, st.startPresses) > 0, hold = newPresses(prev.pausePresses, st.pausePresses) > 0;
+        if (!go && !hold) return;
+        if (SELF_READY.equals(state)) { if (go) beginSelfWash(); return; }
+        JSONObject cur = selfCurrent();
+        if (cur == null) return;
+        int seq = cur.optInt("sequenceNo");
+        boolean paused = StageEngine.PAUSED.equals(cur.optString("status"));
+        StageEngine.Result r;
+        if (paused) r = StageEngine.resume(stages(), seq, srv(), StageEngine.SRC_CUSTOMER);
+        else if (hold) r = StageEngine.pause(stages(), seq, srv(), StageEngine.SRC_CUSTOMER);
+        else r = StageEngine.complete(stages(), seq, srv(), StageEngine.SRC_CUSTOMER, false);
+        if (r.error == null) applyEngine(r);
     }
 
     // =====================================================================

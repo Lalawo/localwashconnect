@@ -36,6 +36,9 @@ public final class KioskSettings {
     /** Chu kỳ hỏi máy chủ về lượt đang tự rửa, để làm theo nhân viên. */
     public long visitPollMs = 3000;
 
+    /** Khoang có nút Bắt đầu và Tạm dừng nối vào bộ điều khiển (30012, 30013). Tắt thì bỏ qua hai thanh ghi này (BTN-01). */
+    public boolean bayButtons = false;
+
     // ----- Tiền mặt -----
     /** Mỗi xung của máy nhận tiền giấy ứng với bao nhiêu đồng. */
     public int cashPulseValue = 10000;

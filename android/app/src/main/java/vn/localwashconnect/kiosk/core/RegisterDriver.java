@@ -13,14 +13,14 @@ import java.util.concurrent.TimeUnit;
  *                      40011 PLAN_COUNT, 40012.. từng cặp (mã chức năng, số giây) của kế hoạch công đoạn
  * Input (kiosk đọc):   30001 STATE, 30002 STAGE_INDEX, 30003 REMAINING_S, 30004 POSITION, 30005 ERROR_CODE,
  *                      30006 ACK_SEQ, 30007 HEARTBEAT_PLC, 30008 ACTIVE_FUNCTION, 30009 FUNCTION_REMAINING_S,
- *                      30010 WASH_COUNTER, 30011 CASH_PULSES
+ *                      30010 WASH_COUNTER, 30011 CASH_PULSES, 30012 START_PRESSES, 30013 PAUSE_PRESSES (nút bấm tại khoang)
  */
 public class RegisterDriver implements MachineDriver {
     public static final int CMD_NONE = 0, CMD_START = 1, CMD_SOFT_STOP = 2, CMD_RESET_FAULT = 3, CMD_SET_FUNCTION = 4;
     static final int HR_CMD = 0, HR_HEARTBEAT = 4, HR_CASH_ENABLE = 5, HR_PLAN = 10, HR_COUNT = 40;
     /** Số công đoạn tối đa trong một kế hoạch gửi cho PLC. */
     public static final int PLAN_MAX = 12;
-    static final int IR_COUNT = 13, IR_ACK = 5, IR_HB_PLC = 6, IR_FUNCTION = 7, IR_FUNCTION_LEFT = 8, IR_COUNTERS = 9, IR_CASH = 10;
+    static final int IR_COUNT = 13, IR_ACK = 5, IR_HB_PLC = 6, IR_FUNCTION = 7, IR_FUNCTION_LEFT = 8, IR_COUNTERS = 9, IR_CASH = 10, IR_START = 11, IR_PAUSE = 12;
 
     private final RegisterIo io;
     private final String name;
@@ -71,7 +71,7 @@ public class RegisterDriver implements MachineDriver {
             if (r[IR_HB_PLC] != lastPlcHb) { lastPlcHb = r[IR_HB_PLC]; lastPlcHbChange = now; }
             boolean hbOk = now - lastPlcHbChange < plcHbTimeoutMs;
             next = new MachineStatus(true, r[0], r[1], r[2], r[3], r[4], r[IR_ACK], r[IR_COUNTERS], r[IR_FUNCTION],
-                cash ? r[IR_CASH] : -1, null);
+                cash ? r[IR_CASH] : -1, r[IR_START], r[IR_PAUSE], null);
             if (!hbOk) next = next.asOffline("PLC không tăng heartbeat (30007)");
         } catch (Exception e) {
             next = status.asOffline("Mất kết nối PLC: " + e.getMessage());

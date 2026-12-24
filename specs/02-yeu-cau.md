@@ -133,6 +133,34 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | PLC-04 | Bảng thanh ghi có thêm: bảng KẾ HOẠCH công đoạn, lệnh bật chức năng tự rửa kèm số giây tối đa, chức năng đang bật, bộ đếm xung của máy nhận tiền giấy | Ghi kế hoạch rồi lệnh chạy: máy giả lập chạy đúng kế hoạch và báo số thứ tự công đoạn | tự động |
 | PLC-03 | Mất kết nối máy rửa quá 6 giây thì ngừng bán | Rút dây mạng PLC: màn hình báo tạm ngưng | tay |
 
+## Nút bấm tại khoang (không bắt buộc)
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| BTN-01 | Khoang tự rửa có nút Bắt đầu và nút Tạm dừng nối vào PLC (30012, 30013 là bộ đếm số lần bấm). Bắt đầu: chạy lượt đã trả tiền, chạy tiếp khi đang tạm dừng, hoặc sang bước tiếp. Nút theo đúng luật của nút trên màn hình | Chưa trả tiền thì bấm không có tác dụng và không được nhớ lại; PLC khởi động lại làm bộ đếm về 0 thì không coi là khách bấm; cài đặt ghi không có nút thì bỏ qua hai thanh ghi | tự động |
+| BTN-02 | Cài đặt ghi khoang có nút bấm thì màn hình chỉ khách bấm nút tại khoang, không hiện nút Bắt đầu trên màn hình | Màn hình sẵn sàng tự rửa không có nút, có chữ "bấm nút BẮT ĐẦU tại khoang" | tự động |
+
+## Hai mô hình màn hình
+
+Cùng một phần mềm, chọn mô hình lúc cài đặt. **Mô hình 1**: mỗi khoang một màn hình. **Mô hình 2**: một màn hình dùng chung cho
+2 đến 8 khoang. Ở cả hai mô hình, một khoang là một thiết bị trên WashConnect, một Agent, một bộ điều khiển và một lượt rửa.
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| STA-01 | Mô hình 2: màn hình chờ hiện sơ đồ các khoang, tình trạng bằng chữ và thời gian còn lại, gọi xe đã trả tiền vào đúng khoang. Còn một khoang trống là còn bán. Mọi khoang đều có xe thì chưa mời khách, báo khoang nào trống sớm nhất | Khoang 1 hỏng thì khoang 2 vẫn bán; hết khoang trống thì không có nút bắt đầu | tự động |
+| STA-02 | Gói của các khoang gộp thành một danh sách. Gói chỉ gắn với khoang bán đúng giá đó | Khoang để giá khác không được mời vào với giá của khoang kia | tự động |
+| STA-03 | Khách chọn khoang trước khi trả tiền. Kiosk gợi ý sẵn một khoang trống, khách đổi được. Không còn khoang trống cho gói đã chọn thì không trả tiền được | Lượt tạo ở đúng khoang đã chọn; khoang vừa bận thì giữ gói và mời chọn khoang khác | tự động |
+| STA-04 | Khách đang trả tiền nhường được màn hình cho người sau. Lượt và tiền của mỗi khoang tách riêng. Biển số đã dùng cho một khoang thì không chào lại | Tiền của khách trước về khi khách sau đang chọn gói: đúng khoang của khách trước được mở | tự động |
+| STA-05 | Mở lại lượt từ sơ đồ phải nhập 3 số cuối biển số hoặc 3 số cuối mã lượt. Sai 5 lần khóa 1 phút | Nhập sai thì không thấy lượt của khách khác | tự động |
+| STA-06 | Khách đã vào khoang mà không chạm màn hình 20 giây thì màn hình về sơ đồ. Đang trả tiền thì không tự về | Lượt vẫn chạy sau khi màn hình về sơ đồ | tự động |
+| STA-07 | Nhân viên nhập PIN thấy mọi khoang, vào từng khoang, tạm ngưng một khoang hoặc cả trạm | Việc của nhân viên ở khoang này không đổi màn hình hay lượt của khách ở khoang khác | tự động |
+| STA-08 | Mô hình 2 chưa nhận tiền giấy bằng máy. Tiền mặt trả cho nhân viên vẫn dùng được | Màn hình tiền mặt chỉ mời đọc mã lượt cho nhân viên | tự động |
+| STA-09 | Mô hình 1 ghi được số khoang ở đầu màn hình, để khách ở trạm nhiều khoang không nhầm | Cài số khoang là 3 thì mọi màn hình có "KHOANG 3" | tự động |
+| STA-10 | Mỗi khoang có Agent và bộ nhớ riêng: khoang này lỗi, mất kết nối thì khoang khác vẫn rửa | Rút dây khoang 1 khi khoang 2 đang rửa: khoang 2 rửa xong bình thường | tự động |
+| STA-11 | Không cho lưu cài đặt có hai khoang trùng khóa thiết bị hoặc trùng bộ điều khiển | Báo rõ khoang nào trùng | tự động |
+| STA-12 | Lệnh khởi động lại từ xa chỉ khởi động lại khoang nhận lệnh, không thoát ứng dụng | Khoang khác đang có khách không bị cắt ngang | tự động |
+| STA-13 | Không cho đổi mô hình hoặc bớt khoang khi còn khách đang rửa hoặc còn sự kiện chưa gửi về máy chủ | Rút mạng, bán một lượt, đổi mô hình: báo còn sự kiện chưa gửi | tay |
+
 ## Vận hành
 
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
@@ -155,4 +183,5 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | WEB-06 | Bản thử trên web có đủ các tình huống camera: khách quen, xe chưa đăng ký (điền thông tin chủ xe), camera đọc không chắc chắn, không có camera | Mỗi tình huống có một kiểm thử chạy bằng Node | tự động |
 | WEB-07 | Bản thử trên web có tình huống rửa tự động xong mà xe chưa ra: kiosk không bán lượt mới tới khi bấm "Xe đã ra khỏi khu rửa", rồi ghi giờ xe ra | Có kiểm thử chạy bằng Node | tự động |
 | WEB-08 | Bản thử trên web có tình huống trạm rửa nhiều loại xe: chỉ ô tô; xe máy và ô tô (xe máy chỉ tự rửa, giá thấp hơn); thêm xe tải và xe khách | Có kiểm thử chạy bằng Node | tự động |
+| WEB-09 | Bản thử trên web xem được cả hai mô hình: mở `/` là Mô hình 1, mở `/?mohinh=2` là Mô hình 2 với 4 khoang giả lập (`&khoang=2` đến `8` để đổi số khoang) | Có kiểm thử chạy bằng Node | tự động |
 | WEB-04 | Máy chủ web của bản thử không cần cài thêm gói nào, nghe ở cổng lấy từ biến `PORT` (mặc định 3000), có `/healthz`, và không phục vụ file nào ngoài giao diện | `/healthz` trả 200; đường dẫn lạ hoặc cố leo ra ngoài thư mục trả 404 | tự động |

@@ -17,6 +17,12 @@ Dành cho người không lập trình. Bản thử trên web cho bạn bấm th
 
 Trên cùng màn hình luôn có dải màu cam ghi "BẢN THỬ TRÊN WEB". Không dùng bản này để bán hàng.
 
+## Xem hai mô hình
+
+- **Mô hình 1**, mỗi khoang một màn hình: mở trang như bình thường. Thêm `?khoang=3` vào cuối địa chỉ để thấy số khoang.
+- **Mô hình 2**, một màn hình cho nhiều khoang: thêm `?mohinh=2` vào cuối địa chỉ (4 khoang), hoặc `?mohinh=2&khoang=6` cho 6 khoang.
+  Trong **Tình huống thử** cũng có nút chuyển qua lại. Bấm **Cho mọi khoang đều có xe** để xem màn hình lúc trạm kín chỗ.
+
 ## Thử những gì
 
 Màn hình có thanh 4 bước: **1. Nhận diện xe**, **2. Chọn dịch vụ**, **3. Thanh toán**, **4. Rửa xe**. Bước đầu là camera đọc biển số
@@ -135,7 +141,7 @@ biến `PORT`, nếu không có thì dùng `3000`.
 
 ## Cho người làm kỹ thuật
 
-- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `qrcode.js` (lấy từ
+- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `station.js`, `qrcode.js` (lấy từ
   `android/app/src/main/assets/ui`) và `sim.js`. Có `/healthz`.
 - `web-preview/sim.js`: bộ giả lập đóng vai `window.Kiosk` (trong ứng dụng thật là `KioskBridge.java`). Không nằm trong APK.
 - `npm test`: kiểm thử bộ giả lập và máy chủ web. `npm run export-web`: xuất bản file tĩnh ra `web-preview/dist`.

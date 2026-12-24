@@ -38,6 +38,28 @@ Mã QR ở chế độ thử chỉ là chữ mẫu: quét bằng app ngân hàng
 
 Muốn xem trước các màn hình mà chưa có thiết bị: dùng bản thử trên web, xem [CHAY-THU-TREN-WEB.md](CHAY-THU-TREN-WEB.md).
 
+## Bước 3b. Chọn mô hình màn hình
+
+Cùng một file cài đặt dùng cho cả hai kiểu trạm. Trong **Cài đặt**, ô **Mô hình**:
+
+| Mô hình | Khi nào chọn | Khai báo |
+| --- | --- | --- |
+| **Mô hình 1**: màn hình riêng của một khoang | Mỗi khoang có một màn hình | **Số khoang** để hiện to trên màn hình, ví dụ `3`. Trạm chỉ có một khoang thì để trống |
+| **Mô hình 2**: màn hình dùng chung | Một màn hình phục vụ 2 đến 8 khoang | **Số khoang**, rồi mỗi khoang một tên, một khóa thiết bị `wcd_...` và một địa chỉ IP của tủ điều khiển |
+
+Thử Mô hình 2 khi chưa có máy: để máy chủ là `demo`, cách nối là **Máy giả lập**, chọn 4 khoang rồi lưu. Khoang 1 đến 3 là tự rửa,
+khoang 4 là rửa tự động. Với trạm thật, phần mềm không cho hai khoang trùng khóa hoặc trùng tủ điều khiển, để không có chuyện
+khách khoang này trả tiền mà máy khoang kia chạy.
+
+Mô hình 2 dùng thế nào:
+
+- Khách chọn gói, chọn khoang (màn hình gợi ý sẵn), trả tiền, rồi chạy xe vào đúng số khoang.
+- Đang trả tiền mà có người chờ: bấm **Nhường màn hình cho người sau**. Mở lại lượt: chạm số khoang, nhập 3 số cuối biển số hoặc mã lượt.
+- Nhân viên: giữ góc trên bên trái 3 giây, nhập PIN, thấy mọi khoang. Bấm **Mở** để xử lý từng khoang.
+- Chưa dùng được máy nhận tiền giấy. Khách trả mã QR, ví, hoặc đưa tiền cho nhân viên.
+- Nên lắp nút **Bắt đầu** và **Tạm dừng** tại từng khoang tự rửa, để khách không phải quay lại màn hình. Lắp rồi thì chọn **Có** ở ô
+  "Nút Bắt đầu, Tạm dừng tại khoang".
+
 ## Bước 4. Nối với WashConnect thật
 
 1. Trong trang quản trị WashConnect: tạo một **thiết bị** cho kiosk, gắn nó với **khu rửa** mà kiosk phục vụ (làn rửa tự động

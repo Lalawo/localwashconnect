@@ -101,6 +101,11 @@ public final class PlcSimulator implements RegisterIo {
         cashPulses = (cashPulses + n) & 0xffff;
         ir[RegisterDriver.IR_CASH] = cashPulses;
     }
+    /** Khách bấm nút Bắt đầu / Tiếp tục, hoặc nút Tạm dừng, gắn tại khoang. */
+    public synchronized void pressStart() { ir[RegisterDriver.IR_START] = (ir[RegisterDriver.IR_START] + 1) & 0xffff; }
+    public synchronized void pressPause() { ir[RegisterDriver.IR_PAUSE] = (ir[RegisterDriver.IR_PAUSE] + 1) & 0xffff; }
+    /** PLC mất điện rồi bật lại: các bộ đếm nút về 0. */
+    public synchronized void resetButtons() { ir[RegisterDriver.IR_START] = 0; ir[RegisterDriver.IR_PAUSE] = 0; }
     public synchronized boolean cashEnabled() { return hr[RegisterDriver.HR_CASH_ENABLE] == 1; }
 
     /** Nhật ký bật/tắt chức năng tự rửa, ví dụ [WATER, OFF, FOAM, OFF]. */

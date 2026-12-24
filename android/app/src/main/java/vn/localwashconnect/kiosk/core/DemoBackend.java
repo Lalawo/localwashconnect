@@ -20,7 +20,10 @@ import java.util.Map;
  */
 public final class DemoBackend implements Backend {
     private final Map<String, JSONObject> visits = new HashMap<>();
-    private int nextId = 1001;
+    private java.util.concurrent.atomic.AtomicInteger ids = new java.util.concurrent.atomic.AtomicInteger(1001);
+    private int lastId = 1000;
+    /** Trạm thử nhiều khoang: tên khoang, và hình thức duy nhất khoang này làm được (null = cả hai). */
+    public volatile String bayName = "Khu rửa 1", onlyModel = null;
     private boolean saleEnabled = true;
     /** Thời gian hiệu lực mã QR (giây). */
     public int qrSeconds = 240;
@@ -44,9 +47,9 @@ public final class DemoBackend implements Backend {
     /** Kiểm thử: máy chủ từ chối mọi thông tin chủ xe (OWNER_INVALID). */
     public volatile boolean rejectOwner = false;
     /** Xe đã đăng ký: biển số (chỉ chữ và số) -> họ tên chủ xe. Biển 51K12345 là khách quen có sẵn để thử. */
-    private final Map<String, String> owners = new HashMap<>();
+    private Map<String, String> owners = new java.util.concurrent.ConcurrentHashMap<>();
     /** Loại xe của xe đã đăng ký (camera đọc biển thì máy chủ trả kèm). */
-    private final Map<String, String> vehicleTypesByPlate = new HashMap<>();
+    private Map<String, String> vehicleTypesByPlate = new java.util.concurrent.ConcurrentHashMap<>();
     { owners.put("51K12345", "NGUYEN VAN AN"); vehicleTypesByPlate.put("51K12345", "car"); }
     private final java.util.ArrayDeque<JSONObject> commands = new java.util.ArrayDeque<>();
     public boolean anprSupported = true;
@@ -64,6 +67,13 @@ public final class DemoBackend implements Backend {
      * Giả máy chủ chỉ biết các loại sự kiện này (null = biết hết). Như máy chủ thật: một sự kiện lạ làm cả lô bị 400.
      */
     public volatile java.util.Set<String> knownEventTypes = null;
+
+    public DemoBackend() { }
+
+    /** Một trạm thử nhiều khoang: các khoang chung danh sách xe đã đăng ký và chung dãy mã lượt, như cùng một máy chủ. */
+    public DemoBackend(DemoBackend sameStation) {
+        ids = sameStation.ids; owners = sameStation.owners; vehicleTypesByPlate = sameStation.vehicleTypesByPlate;
+    }
 
     private void record(String op, Object body) {
         List<JSONObject> l = requestLog;
@@ -296,8 +306,16 @@ public final class DemoBackend implements Backend {
                 packages.put(typed(pkg("STANDARD", "Tiêu chuẩn", 70000 * k, 185, 2, 4, "WF-AUTO-002", true), vt));
                 packages.put(typed(pkg("PREMIUM", "Cao cấp", 90000 * k, 245, 3, 5, "WF-AUTO-003", true), vt));
             }
+            if (onlyModel != null) {
+                JSONArray keep = new JSONArray();
+                for (int i = 0; i < packages.length(); i++) {
+                    boolean self = packages.getJSONObject(i).optString("workflowCode").startsWith("WF-SELF");
+                    if (self == "SELF_WASH".equals(onlyModel)) keep.put(packages.getJSONObject(i));
+                }
+                packages = keep;
+            }
             return c.put("washModel", "AUTOMATIC_WASH")
-                .put("bay", new JSONObject().put("id", 1).put("name", "Khu rửa 1").put("type", "AUTOMATIC_BAY"))
+                .put("bay", new JSONObject().put("id", 1).put("name", bayName).put("type", "AUTOMATIC_BAY"))
                 .put("workflows", workflows())
                 .put("packages", packages)
                 .put("payment", new JSONObject().put("methods", methods)
@@ -386,7 +404,7 @@ public final class DemoBackend implements Backend {
                 vehicleTypesByPlate.put(plate, vt);
             }
             if (body.has("anprEventId")) detection = null; // biển số đã gắn với lượt
-            String id = Integer.toString(nextId++);
+            String id = Integer.toString(lastId = ids.getAndIncrement());
             int amount = body.getInt("expectedAmount");
             long expires = System.currentTimeMillis() + qrSeconds * 1000L;
             JSONObject v = new JSONObject().put("_key", key).put("id", id).put("code", "WC" + id).put("status", "waiting")
@@ -434,7 +452,7 @@ public final class DemoBackend implements Backend {
         return v;
     }
 
-    public synchronized String lastVisitId() { return Integer.toString(nextId - 1); }
+    public synchronized String lastVisitId() { return Integer.toString(lastId); }
 
     @Override public synchronized JSONObject getVisit(String id) throws ApiException {
         net();

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import vn.localwashconnect.kiosk.core.Agent;
+import vn.localwashconnect.kiosk.core.BayGroup;
 import vn.localwashconnect.kiosk.core.J;
 import vn.localwashconnect.kiosk.core.PlcSimulator;
 
@@ -21,17 +22,52 @@ public final class KioskBridge {
 
     KioskBridge(MainActivity a) { this.activity = a; this.app = (KioskApp) a.getApplication(); }
 
-    private Agent agent() { return app.agent(); }
+    /** Mô hình 2: khoang mà các lệnh tiếp theo của giao diện nhắm tới, 0 = chưa khoang nào (đang ở sơ đồ trạm). */
+    private volatile int bay = 0;
+
+    private BayGroup.Bay currentBay() { BayGroup g = app.bays(); return g == null ? null : g.get(bay); }
+    private Agent agent() {
+        if (app.bays() == null) return app.agent();
+        BayGroup.Bay b = currentBay();
+        return b == null ? null : b.agent;
+    }
+    private PlcSimulator simulator() {
+        if (app.bays() == null) return app.simulator();
+        BayGroup.Bay b = currentBay();
+        return b == null ? null : b.simulator;
+    }
+
+    /** Chọn khoang cho các lệnh tiếp theo (select, cancel, staff...). Trả false nếu khoang không chạy được. */
+    @JavascriptInterface public boolean useBay(int no) {
+        bay = 0;
+        BayGroup g = app.bays();
+        if (g == null || no == 0) return no == 0;
+        BayGroup.Bay b = g.get(no);
+        if (b == null) return false;
+        bay = no;
+        return b.agent != null;
+    }
+
+    /** Biển số vừa dùng để mua lượt ở một khoang: các khoang khác không chào lại xe đó. */
+    @JavascriptInterface public void releaseDetection(String eventId) { BayGroup g = app.bays(); if (g != null) g.releaseDetection(eventId); }
 
     // ===== Khách hàng =====
     @JavascriptInterface public String snapshot() {
-        Agent a = agent();
+        BayGroup g = app.bays();
+        if (app.isConfigured() && g != null) {
+            JSONObject all = g.snapshot(app.versionName(), app.bayButtons());
+            J.put(all, "deviceOwner", activity.isDeviceOwner());
+            return all.toString();
+        }
+        Agent a = app.agent();
         if (!app.isConfigured()) return J.o("setup", true, "version", app.versionName()).toString();
         if (a == null) return J.o("startError", String.valueOf(app.startError()), "version", app.versionName()).toString();
         JSONObject s = J.copy(a.snapshot());
         if (s == null) s = new JSONObject();
         J.put(s, "simulator", app.simulator() != null);
         J.put(s, "deviceOwner", activity.isDeviceOwner());
+        J.put(s, "bayNo", app.prefs().getString("bayNo", ""));
+        J.put(s, "bayButtons", app.bayButtons());
         return s.toString();
     }
 
@@ -79,7 +115,7 @@ public final class KioskBridge {
     @JavascriptInterface public boolean demoPay(String pin) {
         Agent a = agent();
         if (a == null || !a.backend().isDemo()) return false;
-        if (app.simulator() == null && !checkPin(pin)) return false;
+        if (simulator() == null && !checkPin(pin)) return false;
         return a.demoSimulatePayment();
     }
 
@@ -89,6 +125,9 @@ public final class KioskBridge {
      */
     @JavascriptInterface public boolean demoDetect(String kind) {
         Agent a = agent();
+        BayGroup g = app.bays();
+        // Ở sơ đồ trạm chưa có khoang nào được chọn: camera giả lập là của khoang đầu tiên chạy được.
+        if (a == null && g != null) for (BayGroup.Bay b : g.all()) if (b.agent != null) { a = b.agent; break; }
         return a != null && a.demoSimulateDetection(kind);
     }
 
@@ -98,7 +137,7 @@ public final class KioskBridge {
      */
     @JavascriptInterface public boolean demoCash(int amount) {
         Agent a = agent();
-        PlcSimulator sim = app.simulator();
+        PlcSimulator sim = simulator();
         if (a == null || sim == null || !a.backend().isDemo() || amount <= 0) return false;
         return sim.insertNote(amount);
     }
@@ -126,18 +165,28 @@ public final class KioskBridge {
         if (newPin != null && !newPin.isEmpty() && !newPin.matches("[0-9]{4,8}")) return "Mã PIN phải gồm 4–8 chữ số";
         String url = s.optString("backendUrl", "").trim();
         if (!url.equalsIgnoreCase("demo") && !url.matches("https?://.+")) return "Địa chỉ máy chủ phải bắt đầu bằng https:// (hoặc gõ demo để chạy thử)";
-        if (!url.equalsIgnoreCase("demo") && s.optString("deviceToken", "").trim().isEmpty()) return "Thiếu khóa thiết bị";
-        Agent a = agent();
-        if (a != null && a.snapshot().has("session")) return "Đang có lượt rửa, chờ xong rồi lưu";
+        if (!"shared".equals(s.optString("screenMode")) && !url.equalsIgnoreCase("demo") && s.optString("deviceToken", "").trim().isEmpty()) return "Thiếu khóa thiết bị";
+        if ("shared".equals(s.optString("screenMode"))) {
+            int n;
+            try { n = Integer.parseInt(s.optString("bayCount", "0").trim()); } catch (Exception e) { n = 0; }
+            String err = BayGroup.validate(s.optJSONArray("bays"), n, url.equalsIgnoreCase("demo"), "simulator".equals(s.optString("driver")));
+            if (err != null) return err;
+        } else if (!s.optString("bayNo", "").trim().matches("[0-9A-Za-z]{0,3}")) return "Số khoang tối đa 3 ký tự, ví dụ 2 hoặc A1";
+        if (app.anyBusy()) return "Đang có lượt rửa, chờ xong rồi lưu";
+        String unsent = app.unsentBeforeChange(s);
+        if (unsent != null) return unsent;
+        bay = 0;
         app.saveSettings(s, newPin);
         return "";
     }
 
     @JavascriptInterface public String staff(String pin, String action, String arg) {
         if (!checkPin(pin)) return "Sai mã PIN";
+        BayGroup g = app.bays();
+        if (g != null && bay == 0) return staffStation(g, action);
         Agent a = agent();
         if (a == null) return "Agent chưa chạy: " + app.startError();
-        PlcSimulator sim = app.simulator();
+        PlcSimulator sim = simulator();
         String err = null;
         switch (action) {
             case "pause": a.staffSetPaused(true); break;
@@ -170,6 +219,21 @@ public final class KioskBridge {
             default: return "Không biết lệnh " + action;
         }
         return err == null ? "" : err;
+    }
+
+    /** Việc của cả trạm ở màn hình dùng chung (STA-07). */
+    private String staffStation(BayGroup g, String action) {
+        switch (action) {
+            case "pause_all": case "resume_all":
+                for (BayGroup.Bay b : g.all()) if (b.agent != null) b.agent.staffSetPaused("pause_all".equals(action));
+                return "";
+            case "restart":
+                if (g.anyBusy()) return "Đang có khoang phục vụ khách, chờ xong rồi khởi động lại";
+                app.restartAgent(); return "";
+            case "exit": activity.exitKiosk(); return "";
+            case "relock": activity.relock(); return "";
+            default: return "Hãy mở một khoang trước";
+        }
     }
 
     @JavascriptInterface public String staffInfo(String pin) {
