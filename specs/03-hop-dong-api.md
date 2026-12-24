@@ -16,7 +16,10 @@ Mọi đường dẫn có tiền tố `/api`. Xác thực: `Authorization: Beare
 | `POST /device/events` | Liên tục, theo lô | Xem mục "Sự kiện". Idempotent theo `eventId`. Kết quả từng sự kiện: `accepted`, `duplicate`, `rejected` |
 | `GET /device/commands`, `POST /device/commands/{id}/ack` | Mỗi 15 giây | `pause_sales, resume_sales, test_program, reset_error, restart_app, reload_config` |
 
-Camera biển số gửi sự kiện thẳng về máy chủ qua `POST /device/anpr/events` (không qua kiosk).
+Camera biển số gửi về cổng nhận trên màn hình kiosk (CAM-01), kiosk gửi tiếp `POST /device/anpr/events` bằng khóa của khoang có camera đó:
+`{externalEventId, rawPlate, confidence, capturedAt, direction: entry}`, trả về cùng dạng `detection`. Khách mua ở khoang khác thì kiosk gửi lại
+lần đọc bằng khóa của khoang đã chọn (`externalEventId` = `chuyen-<eventId>`), vì máy chủ chỉ nhận `anprEventId` của chính khoang đó.
+Camera hoặc phần mềm tự gọi được `POST /device/anpr/events` thì vẫn dùng được như trước, không cần qua kiosk.
 Cổng tiền (SePay, Casso, MoMo, ZaloPay, VNPay) gọi thẳng về máy chủ; kiosk không nhận thông báo tiền từ bất kỳ nguồn nào khác.
 
 Khi kiosk gặp `ANPR_ALREADY_USED` hoặc `ANPR_NOT_FOUND`, nó tạo lại lượt không kèm `anprEventId` để khách không bị chặn.

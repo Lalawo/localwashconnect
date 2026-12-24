@@ -275,3 +275,37 @@ test('STA-09: Mô hình 1 ghi số khoang trên màn hình, không có sơ đồ
   r.click('model', 'SELF_WASH'); r.click('pkg', 'SELF_BASIC'); r.click('toContact'); r.wait(1000);
   assert.equal(r.one.test.info().session, 'AWAITING_PAYMENT');
 });
+
+test('ANPR-12: camera khoang 1 đọc biển, khách mua khoang 3, xe sau đã vào: lượt vẫn mang lần đọc của khách trước', () => {
+  const r = rig();
+  r.st.bays[0].test.detectKnown(); r.wait(500);
+  const id = JSON.parse(r.st.bays[0].bridge.snapshot()).detected.id;
+  r.click('model', 'SELF_WASH'); r.click('pkg', 'SELF_BASIC'); r.click('toContact');
+  r.st.bays[2].test.detectNew(); r.wait(500);          // xe sau dừng trước camera khoang 3
+  r.click('bay', 3); r.click('bayOk'); r.wait(1000);
+  const i = r.st.bays[2].test.info();
+  assert.equal(i.plateNumber, '51K12345');
+  assert.equal(i.plateSource, 'anpr');
+  assert.equal(i.camId, id);
+});
+
+test('CAM-05: nhiều camera cùng thấy xe thì chào xe tới sau cùng; camera lối vào chung không kéo khách về khoang 1', () => {
+  const r = rig();
+  r.st.bays[0].test.detectKnown(); r.clock.t += 2000; r.st.bays[1].test.detectNew();
+  const raw = JSON.parse(r.st.bridge.snapshot()), d = Station.view(raw, 0).detected;
+  assert.equal(d.plateNumber, '30A99999'); assert.equal(d.bay, 2);
+});
+
+test('LNK-02: menu nhân viên mở được bảng liên kết, chỗ sai hiện màu đỏ', () => {
+  const r = rig();
+  r.menu(); r.keys('1234'); r.ov({ 'data-k': 'OK' });
+  r.ov({ 'data-s': 'links' });
+  assert.match(r.overlay(), /Liên kết thiết bị theo khoang/);
+  assert.match(r.overlay(), /Khoang 4 .*Máy chủ .*Tủ điều khiển .*Camera/);
+  r.st.bridge.links = () => JSON.stringify({ problems: ['Trùng <b>'], bays: [{ no: 1, name: 'Khoang 1', ok: false, items: [{ part: 'Camera', level: 'bad', text: 'không liên lạc được' }] }] });
+  r.ov({ 'data-s': 'again' });
+  assert.match(r.overlay(), /✕ Trùng &lt;b&gt;/);
+  assert.match(r.overlay(), /✕ Camera không liên lạc được/);
+  r.ov({ 'data-s': 'back' });
+  assert.match(r.overlay(), /Nhân viên trực trạm/);
+});

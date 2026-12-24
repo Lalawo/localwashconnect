@@ -32,6 +32,8 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | ANPR-03 | Không có ANPR (máy chủ chưa hỗ trợ, camera hỏng, mất mạng) không được chặn bán hàng | Máy chủ trả 404 thì kiosk vẫn bán, khách nhập tay, gửi `manual` | tự động |
 | ANPR-04 | Một lần nhận diện chỉ dùng cho một lượt và hết hiệu lực sau 180 giây | Sau khi đã dùng, biển số đó không hiện lại cho xe sau | tự động |
 | ANPR-05 | Kiosk không hiển thị tên đầy đủ hay số điện thoại đầy đủ của khách | Kiosk chỉ hiện trường `displayName` máy chủ đã che | tay |
+| ANPR-11 | Xe đang được phục vụ hoặc vừa rửa xong đang chạy ra thì không được chào như khách mới, dù camera đọc lại biển số | Trong 2 phút sau lượt đã trả tiền, biển số đó không hiện lại; xe khác vẫn được chào | tự động |
+| ANPR-12 | Lượt gắn với đúng lần đọc mà khách đang dùng, không phải lần đọc mới nhất. Khách mua ở khoang khác khoang có camera thì lần đọc được ghi cho khoang đã chọn trước khi tạo lượt. Khách tự gõ thì gửi `manual`, không lấy lần đọc của xe khác | Xe sau vào khi khách trước đang chọn gói: lượt vẫn mang `anprEventId` của khách trước | tự động |
 
 ## Loại xe
 
@@ -160,6 +162,22 @@ Cùng một phần mềm, chọn mô hình lúc cài đặt. **Mô hình 1**: m�
 | STA-11 | Không cho lưu cài đặt có hai khoang trùng khóa thiết bị hoặc trùng bộ điều khiển | Báo rõ khoang nào trùng | tự động |
 | STA-12 | Lệnh khởi động lại từ xa chỉ khởi động lại khoang nhận lệnh, không thoát ứng dụng | Khoang khác đang có khách không bị cắt ngang | tự động |
 | STA-13 | Không cho đổi mô hình hoặc bớt khoang khi còn khách đang rửa hoặc còn sự kiện chưa gửi về máy chủ | Rút mạng, bán một lượt, đổi mô hình: báo còn sự kiện chưa gửi | tay |
+
+## Camera biển số và liên kết thiết bị
+
+Camera tự đọc biển số từ hình (loại ANPR). Phần mềm này nhận kết quả, đưa về đúng khoang và gửi máy chủ. Chủ trạm yêu cầu ngày 24/12/2026.
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| CAM-01 | Màn hình mở một cổng trong mạng nội bộ (mặc định 8099) nhận bản tin của camera Hikvision (XML hoặc tham số trên địa chỉ), Dahua (ITSAPI) và phần mềm gửi JSON. Chữ không phải biển số thì bỏ. Không đúng kiểu biển Việt Nam thì để khách xác nhận | Bản tin mẫu từng hãng, có kèm ảnh, ra đúng biển số; bản tin quá lớn không làm hỏng cổng | tự động |
+| CAM-02 | Mỗi camera khai báo cho một khoang theo IP (hoặc IP/kênh). Biển số chỉ về khoang đó. Thiết bị chưa khai báo thì bỏ qua | Camera khoang 2 đọc thì khoang 1 không thấy | tự động |
+| CAM-03 | Camera gửi lặp hoặc xe đứng yên chỉ tính một lần trong 1 phút, trừ khi lần sau đọc chắc chắn hơn. Mất mạng thì giữ lại và gửi lại trong 180 giây. Dùng giờ nhận được, không dùng giờ của camera | Đồng hồ camera sai vẫn nhận diện được | tự động |
+| CAM-04 | Camera không liên lạc được thì màn hình mời gõ biển số ngay và vẫn bán | `anpr` = false khi camera hỏng, true khi sống lại | tự động |
+| CAM-05 | Mô hình 2 dùng được một camera ở lối vào chung cho mọi khoang | Khách chọn khoang 2 thì lần đọc được ghi cho khoang 2 | tự động |
+| CAM-06 | Chạy với camera thật tại trạm: ban ngày, ban đêm, trời mưa, biển ô tô và xe máy | Theo bước thử trong hướng dẫn cài đặt, ít nhất 50 xe, ghi lại số xe đọc đúng | tay |
+| LNK-01 | Không cho lưu khi một camera gắn cho hai khoang, hoặc trùng địa chỉ bộ điều khiển | Báo rõ khoang nào trùng | tự động |
+| LNK-02 | Menu nhân viên có bảng Liên kết thiết bị: mỗi khoang đang nối với khoang nào trên WashConnect, tủ nào, camera nào, chỗ nào sai | Khóa của khoang 2 đặt vào khoang 1 thì bảng báo đỏ | tự động |
+| LNK-03 | Tủ điều khiển báo số khoang của mình (30014). Khác với khoang đã khai báo thì khóa bán khoang đó. Tủ không báo thì không khóa | Tủ báo khoang 2 nối vào khoang 1: không bán được | tự động |
 
 ## Vận hành
 

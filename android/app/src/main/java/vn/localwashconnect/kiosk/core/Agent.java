@@ -102,6 +102,15 @@ public final class Agent {
     private boolean inflightAnpr;
     private long anprRetryAt = 0;          // lùi lại khi máy chủ chưa hỗ trợ
     private String usedAnprEventId;        // sự kiện đã gắn vào một lượt, không dùng lại
+    private PlateRead waitingRead;         // camera đọc được nhưng chưa gửi được lên máy chủ
+    private boolean waitingEntrance, inflightRead;
+    private long waitingReadAt;            // (giờ máy chủ) lúc camera đọc
+    private String entranceEventId;        // lần đọc của camera lối vào chung, không phải của riêng khoang này
+    private JSONObject linkedCam;          // lần đọc khách đang dùng, do giao diện nói rõ (ANPR-12)
+    private boolean linkGiven, linkMoved;
+    private volatile String washedPlate;   // xe vừa rửa xong, có thể còn đang chạy ra
+    private volatile long washedAt;
+    private volatile Boolean cameraOk;     // null = không khai báo hoặc chưa biết
     // Tự rửa: chức năng thiết bị đang bật theo lệnh gần nhất đã được xác nhận
     private boolean fnKnown = false;       // sau khi khởi động chưa biết van nào đang mở: phải tắt hết trước
     private String appliedFn;
@@ -315,6 +324,67 @@ public final class Agent {
             detection = null;
         });
     }
+
+    /**
+     * Khách sắp mua lượt đang dùng lần đọc nào của camera (ANPR-12). Gọi ngay trước select. cam: {id, plateNumber, registered, confidence,
+     * capturedAt} mà giao diện đã nhận trong trạng thái, null nếu khách tự gõ biển số. moved: lần đọc của khoang khác hoặc của lối vào.
+     * Không có lời gọi này thì Agent dùng lần đọc mới nhất, có thể đã là của xe đứng sau.
+     */
+    public void linkDetection(JSONObject cam, boolean moved) { post(() -> { linkedCam = cam; linkGiven = true; linkMoved = moved; }); }
+
+    /** Camera của trạm vừa đọc được một biển số cho khoang này (CAM-02). entrance: camera lối vào chung của nhiều khoang. */
+    public void onPlateRead(PlateRead r, boolean entrance) {
+        post(() -> {
+            if (isServing(r.plate)) return;
+            // Dùng giờ nhận được, không dùng giờ của camera: đồng hồ camera sai thì máy chủ sẽ coi biển số là quá cũ.
+            waitingRead = r; waitingEntrance = entrance; waitingReadAt = srv();
+            sendPlateRead();
+        });
+    }
+
+    private void sendPlateRead() {
+        final PlateRead r = waitingRead;
+        if (r == null || inflightRead) return;
+        if (srv() - waitingReadAt > set.anprMaxAgeS * 1000L || isServing(r.plate)) { waitingRead = null; return; }
+        inflightRead = true;
+        final boolean entrance = waitingEntrance;
+        String ext = r.eventId == null ? r.plate + "@" + waitingReadAt : r.eventId;
+        final JSONObject body = plateBody(ext, r.plate, r.confidence, iso(waitingReadAt));
+        net.execute(() -> {
+            JSONObject d = null; ApiException err = null;
+            try { d = backend.postPlateEvent(body); } catch (ApiException e) { err = e; }
+            final JSONObject fd = d; final ApiException fe = err;
+            post(() -> {
+                inflightRead = false;
+                // Mất mạng thì giữ lại, vòng hỏi biển số sẽ gửi lại. Máy chủ từ chối thì thôi, khách gõ tay.
+                if (waitingRead == r && (fe == null || !fe.isNetwork())) waitingRead = null;
+                if (fe != null) { log.warn("Gửi biển số: " + fe.getMessage()); return; }
+                backendOk();
+                String id = J.str(fd, "eventId");
+                if (entrance) entranceEventId = id;
+                if (sid == null) offerDetection(fd);
+                if (waitingRead != null) sendPlateRead();   // trong lúc gửi có xe khác vào
+            });
+        });
+    }
+
+    /** Thân yêu cầu POST /device/anpr/events. */
+    static JSONObject plateBody(String externalId, String plate, int confidence, String capturedAt) {
+        return J.o("externalEventId", externalId.length() > 80 ? UUID.nameUUIDFromBytes(externalId.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString() : externalId,
+            "rawPlate", plate, "confidence", confidence, "capturedAt", capturedAt, "direction", "entry");
+    }
+
+    /** Biển số này là của xe đang được phục vụ, hoặc vừa rửa xong và đang chạy ra (ANPR-11). */
+    public boolean isServing(String plate) {
+        if (plate == null) return false;
+        JSONObject s = snapshot.optJSONObject("session");
+        return s != null && plate.equals(J.str(s, "plateNumber")) || plate.equals(washedPlate) && mono() - washedAt < set.washedPlateS * 1000L;
+    }
+
+    /** false: camera của khoang này không liên lạc được, giao diện mời khách gõ biển số ngay (CAM-04). */
+    public void setCameraOk(Boolean ok) { cameraOk = ok; }
+
+    private boolean wrongMachine() { int code = driver.bayCode(); return set.bayNumber > 0 && code > 0 && code != set.bayNumber; }
 
     // ----- Chức năng nhân viên -----
     public void staffSetPaused(boolean paused) {
@@ -549,6 +619,9 @@ public final class Agent {
 
     private String doSelect(String packageId, List<String> optionCodes, String method, String plate, String rawPhone, String rawOwner,
                             String vehicleType) {
+        final boolean given = linkGiven, moved = given && linkMoved;
+        JSONObject det = given ? camDetection(linkedCam) : currentDetection();
+        linkGiven = false; linkedCam = null; linkMoved = false;
         String block = salesBlockReason();
         if (block != null) return block;
         JSONObject pkg = catalogEntry(packageId, vehicleType);
@@ -566,8 +639,7 @@ public final class Agent {
         if ("required".equals(ownerMode) && owner == null && plate != null) {
             // Biển camera đọc mà máy chủ đã báo chưa đăng ký: chặn ngay. Biển khách nhập tay hoặc đã sửa thì
             // kiosk không biết, máy chủ trả OWNER_REQUIRED và giao diện mời điền rồi tạo lại lượt (OWNER-05).
-            JSONObject d = currentDetection();
-            if (d != null && !registered(d) && plate.equals(normPlate(J.str(d, "plateNumber")))) return "Cần họ tên và số điện thoại chủ xe";
+            if (det != null && !registered(det) && plate.equals(normPlate(J.str(det, "plateNumber")))) return "Cần họ tên và số điện thoại chủ xe";
         }
         int amount = pkg.optInt("price");
         int mask = 0;
@@ -600,16 +672,21 @@ public final class Agent {
             J.put(data, "stages", StageEngine.normalizeAll(wf.optJSONArray("stages")));
             if (pkg.has("totalSeconds") && AUTOMATIC_WASH.equals(model)) J.put(data, "durationS", pkg.optInt("totalSeconds"));
         }
-        JSONObject det = currentDetection();
         if (plate != null) {
             J.put(data, "plateNumber", plate);
             if (det == null) J.put(data, "plateSource", "manual");
             else {
-                J.put(data, "anprEventId", J.str(det, "eventId"));
+                // Máy chủ chỉ nhận lần đọc của chính khoang này. Lần đọc ở nơi khác thì ghi lại cho khoang này trước khi tạo lượt.
+                if (moved) J.put(data, "anprRead", plateBody("chuyen-" + J.str(det, "eventId"), normPlate(J.str(det, "plateNumber")),
+                    det.optInt("confidence", PlateRead.NOT_REPORTED), J.str(det, "capturedAt") == null ? iso(srv()) : J.str(det, "capturedAt")));
+                else J.put(data, "anprEventId", J.str(det, "eventId"));
                 J.put(data, "plateSource", plate.equals(normPlate(J.str(det, "plateNumber"))) ? "anpr" : "anpr_corrected");
             }
         }
-        if (det != null) { usedAnprEventId = J.str(det, "eventId"); detection = null; }
+        if (det != null) {
+            usedAnprEventId = J.str(det, "eventId");
+            if (detection != null && usedAnprEventId != null && usedAnprEventId.equals(J.str(detection, "eventId"))) detection = null;
+        }
         if (phone != null) J.put(data, "customerPhone", phone);
         if (owner != null) { J.put(data, "ownerName", owner); J.put(data, "ownerConsent", true); }
         state = CREATING;
@@ -638,6 +715,8 @@ public final class Agent {
     private void closeSession() {
         if (sid == null) return;
         store.saveSession(sid, state, data, true, "closed");
+        // Chỉ khi khách đã trả tiền. Khách hủy hoặc hết giờ trả tiền thì vẫn được chào lại.
+        if (COMPLETED.equals(state) || FAULTED.equals(state) || ABANDONED.equals(state)) { washedAt = mono(); washedPlate = J.str(data, "plateNumber"); }
         sid = null; state = null; data = null;
         lastProgressStep = -1;
         if (pendingClockOffset != null) { clockOffsetMs = pendingClockOffset; clockSynced = true; pendingClockOffset = null; }
@@ -1122,10 +1201,25 @@ public final class Agent {
         if (data.has("ownerName")) J.put(body, "owner", J.o("name", data.optString("ownerName"),
             "phone", data.optString("customerPhone"), "consent", true));
         final String method = data.optString("method", "vietqr");
+        final JSONObject read = data.optJSONObject("anprRead") == null ? null : J.copy(data.optJSONObject("anprRead"));
         net.execute(() -> {
             JSONObject visit = null, intent = null;
             ApiException err = null;
-            try {
+            if (read != null) {
+                try {
+                    String id = J.str(backend.postPlateEvent(read), "eventId");
+                    J.put(body, "anprEventId", id);
+                    post(() -> { if (key.equals(sid)) { J.put(data, "anprEventId", id); data.remove("anprRead"); persist(state, "anpr_moved"); } });
+                } catch (ApiException e) {
+                    final boolean network = e.isNetwork();
+                    if (!network) {
+                        // Không ghi được lần đọc cho khoang này: bán như khách tự gõ biển số.
+                        J.put(body, "plateSource", "manual");
+                        post(() -> { if (key.equals(sid)) { data.remove("anprRead"); J.put(data, "plateSource", "manual"); persist(state, "anpr_not_moved"); } });
+                    } else err = e;
+                }
+            }
+            if (err == null) try {
                 visit = backend.createVisit(body, idemKey);
                 if (!"vietqr".equals(method)) intent = backend.createPaymentIntent(String.valueOf(visit.opt("id")), method, key + "-" + method);
             } catch (ApiException e) { err = e; }
@@ -1445,6 +1539,7 @@ public final class Agent {
         if ("1".equals(store.getString("paused_local", "0")) || "1".equals(store.getString("paused_remote", "0"))) return "paused";
         if (!saleEnabledServer) return "sale_disabled";
         if (!machine.online) return "plc_offline";
+        if (wrongMachine()) return "wrong_machine";   // trả tiền khoang này mà máy khoang khác chạy (LNK-03)
         switch (machine.state) {
             case MachineStatus.READY: break;
             case MachineStatus.FAULT: return "machine_fault";
@@ -1584,6 +1679,7 @@ public final class Agent {
     // ----- ANPR: hỏi biển số camera vừa đọc, chỉ khi kiosk đang rảnh và mở bán -----
     private void fetchAnpr() {
         long now = mono();
+        sendPlateRead();
         if (inflightAnpr || sid != null || config == null || now < anprRetryAt) return;
         inflightAnpr = true;
         net.execute(() -> {
@@ -1600,10 +1696,26 @@ public final class Agent {
                 }
                 backendOk();
                 if (sid != null) return;
-                String id = fd == null ? null : J.str(fd, "eventId");
-                detection = (fd == null || normPlate(J.str(fd, "plateNumber")) == null || (id != null && id.equals(usedAnprEventId))) ? null : fd;
+                offerDetection(fd);
             });
         });
+    }
+
+    /** Nhận một lần đọc của máy chủ làm biển số đang chào, trừ khi nó đã dùng rồi hoặc là xe vừa rửa xong. */
+    private void offerDetection(JSONObject d) {
+        String id = d == null ? null : J.str(d, "eventId"), plate = d == null ? null : normPlate(J.str(d, "plateNumber"));
+        if (plate == null || id != null && id.equals(usedAnprEventId) || isServing(plate)) { detection = null; return; }
+        if (id != null && id.equals(entranceEventId)) J.put(d, "entrance", true);
+        detection = d;
+    }
+
+    /** Lần đọc giao diện đưa lại, về cùng dạng với lần đọc của máy chủ. */
+    private static JSONObject camDetection(JSONObject cam) {
+        if (cam == null || J.str(cam, "id") == null || normPlate(J.str(cam, "plateNumber")) == null) return null;
+        JSONObject d = J.o("eventId", J.str(cam, "id"), "plateNumber", J.str(cam, "plateNumber"), "capturedAt", J.str(cam, "capturedAt"));
+        if (cam.has("confidence")) J.put(d, "confidence", cam.optInt("confidence"));
+        if (cam.optBoolean("registered")) J.put(d, "customer", new JSONObject());
+        return d;
     }
 
     /** Biển số còn hiệu lực (chưa quá hạn), hoặc null. */
@@ -1765,14 +1877,17 @@ public final class Agent {
             J.put(snap, "detected", J.o("id", J.str(det, "eventId"), "plateNumber", normPlate(J.str(det, "plateNumber")),
                 "displayPlate", det.optString("displayPlate", det.optString("plateNumber")),
                 "needsConfirmation", det.optBoolean("needsConfirmation"),
-                "registered", cust != null,
+                "registered", cust != null, "confidence", det.optInt("confidence"), "capturedAt", J.str(det, "capturedAt"), "entrance", det.optBoolean("entrance"),
                 "customerName", cust == null ? null : J.str(cust, "displayName"),
                 // Xe đã đăng ký thì máy chủ biết loại xe: giao diện không phải hỏi lại (VEH-02).
                 "vehicleType", det.optJSONObject("vehicle") == null ? null : J.str(det.optJSONObject("vehicle"), "vehicleType")));
         }
         J.put(snap, "ownerInfo", ownerInfoMode());
         // Máy chủ có trả biển số camera đọc không (ANPR-08): không thì giao diện mời gõ biển số luôn thay vì chờ camera.
-        J.put(snap, "anpr", mono() >= anprRetryAt);
+        J.put(snap, "anpr", mono() >= anprRetryAt && !Boolean.FALSE.equals(cameraOk));
+        // Khóa thiết bị và bộ điều khiển này thật ra là của khoang nào (LNK-02, LNK-03).
+        J.put(snap, "link", J.o("bayId", J.str(bay, "id"), "bayCode", J.str(bay, "code"), "bayName", J.str(bay, "name"), "locationId", J.str(loc, "id"),
+            "machineBay", driver.bayCode(), "expectedBay", set.bayNumber));
         if (sid != null) {
             boolean self = isSelf();
             JSONObject s = J.o("id", sid, "state", recovering ? "RECOVERING" : state,

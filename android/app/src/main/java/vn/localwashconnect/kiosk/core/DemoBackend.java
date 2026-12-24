@@ -132,10 +132,7 @@ public final class DemoBackend implements Backend {
 
     /** "51K12345" -> "51K-123.45", "30A9999" -> "30A-9999" (như máy chủ thật). */
     static String displayPlate(String key) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{2}[A-Z]{1,2})(\\d{4,5})$").matcher(key == null ? "" : key);
-        if (!m.matches()) return key;
-        String t = m.group(2);
-        return m.group(1) + "-" + (t.length() == 5 ? t.substring(0, 3) + "." + t.substring(3) : t);
+        return key == null ? null : PlateText.display(key);
     }
 
     @Override public synchronized JSONObject getLatestPlate(int maxAgeSeconds) throws ApiException {
@@ -144,6 +141,24 @@ public final class DemoBackend implements Backend {
         try { record("anprLatest", new JSONObject().put("maxAgeSeconds", maxAgeSeconds)); } catch (JSONException ignored) { }
         return detection;
     }
+
+    /** Như máy chủ thật: cùng externalEventId thì trả lại lần đọc cũ, độ chắc chắn dưới 90 thì cần khách xác nhận. */
+    @Override public synchronized JSONObject postPlateEvent(JSONObject body) throws ApiException {
+        net();
+        if (!anprSupported) throw new ApiException("Not found", 404, "NOT_FOUND");
+        record("anprEvent", body);
+        String ext = body.optString("externalEventId");
+        JSONObject have = plateEvents.get(ext);
+        if (have != null) return J.copy(have);
+        String plate = PlateText.key(body.optString("rawPlate"));
+        int conf = body.optInt("confidence");
+        simulateDetection(plate, conf < 90);
+        J.put(detection, "confidence", conf);
+        J.put(detection, "capturedAt", body.optString("capturedAt"));
+        plateEvents.put(ext, J.copy(detection));
+        return J.copy(detection);
+    }
+    private final Map<String, JSONObject> plateEvents = new HashMap<>();
 
     /** CHẾ ĐỘ THỬ: giả lập quản trị viên gửi lệnh từ xa. */
     public synchronized void queueCommand(String id, String type) {

@@ -12,6 +12,7 @@ import vn.localwashconnect.kiosk.core.Agent;
 import vn.localwashconnect.kiosk.core.BayGroup;
 import vn.localwashconnect.kiosk.core.J;
 import vn.localwashconnect.kiosk.core.PlcSimulator;
+import vn.localwashconnect.kiosk.core.StationLinks;
 
 /** Cầu nối giữa giao diện (JavaScript) và Agent. Mọi chức năng nhân viên đều kiểm tra PIN ở đây. */
 public final class KioskBridge {
@@ -50,6 +51,16 @@ public final class KioskBridge {
 
     /** Biển số vừa dùng để mua lượt ở một khoang: các khoang khác không chào lại xe đó. */
     @JavascriptInterface public void releaseDetection(String eventId) { BayGroup g = app.bays(); if (g != null) g.releaseDetection(eventId); }
+
+    /** Lần camera đọc mà khách sắp mua lượt đang dùng, "" nếu khách tự gõ. Gọi sau useBay và ngay trước select (ANPR-12). */
+    @JavascriptInterface public void linkDetection(String json) {
+        Agent a = agent();
+        JSONObject cam = J.parse(json);
+        if (a != null) a.linkDetection(cam, cam != null && app.bays() != null && cam.optInt("bay") != bay);
+    }
+
+    /** Bảng liên kết máy chủ, tủ điều khiển, camera của từng khoang (LNK-02). */
+    @JavascriptInterface public String links(String pin) { return checkPin(pin) ? app.linksJson().toString() : ""; }
 
     // ===== Khách hàng =====
     @JavascriptInterface public String snapshot() {
@@ -172,12 +183,32 @@ public final class KioskBridge {
             String err = BayGroup.validate(s.optJSONArray("bays"), n, url.equalsIgnoreCase("demo"), "simulator".equals(s.optString("driver")));
             if (err != null) return err;
         } else if (!s.optString("bayNo", "").trim().matches("[0-9A-Za-z]{0,3}")) return "Số khoang tối đa 3 ký tự, ví dụ 2 hoặc A1";
+        String camErr = checkCameras(s);
+        if (camErr != null) return camErr;
         if (app.anyBusy()) return "Đang có lượt rửa, chờ xong rồi lưu";
         String unsent = app.unsentBeforeChange(s);
         if (unsent != null) return unsent;
         bay = 0;
         app.saveSettings(s, newPin);
         return "";
+    }
+
+    private static String checkCameras(JSONObject s) {
+        String port = s.optString("cameraPort", "").trim();
+        int n;
+        try { n = port.isEmpty() ? StationLinks.DEFAULT_PORT : Integer.parseInt(port); } catch (NumberFormatException e) { n = 0; }
+        if (n < 1024 || n > 65535) return "Cổng nhận biển số phải từ 1024 đến 65535";
+        boolean real = !"simulator".equals(s.optString("driver"));
+        if (!"shared".equals(s.optString("screenMode")))
+            return StationLinks.validate(new String[]{"Camera"}, new String[]{s.optString("cameraHost")}, new String[]{real ? s.optString("plcHost") : ""}, "");
+        JSONArray bays = s.optJSONArray("bays");
+        int count = bays.length();
+        String[] names = new String[count], cams = new String[count], plcs = new String[count];
+        for (int i = 0; i < count; i++) {
+            JSONObject b = bays.optJSONObject(i);
+            names[i] = "Khoang " + (i + 1); cams[i] = b.optString("camera"); plcs[i] = real ? b.optString("plcHost") : "";
+        }
+        return StationLinks.validate(names, cams, plcs, s.optString("cameraEntrance"));
     }
 
     @JavascriptInterface public String staff(String pin, String action, String arg) {

@@ -10,7 +10,13 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import vn.localwashconnect.kiosk.core.Agent;
@@ -26,6 +32,7 @@ import vn.localwashconnect.kiosk.core.ModbusIoDriver;
 import vn.localwashconnect.kiosk.core.ModbusTcpClient;
 import vn.localwashconnect.kiosk.core.PlcSimulator;
 import vn.localwashconnect.kiosk.core.RegisterDriver;
+import vn.localwashconnect.kiosk.core.StationLinks;
 
 /** Giữ Agent sống suốt vòng đời tiến trình; đọc cài đặt và dựng driver + kết nối máy chủ. */
 public final class KioskApp extends Application {
@@ -35,7 +42,9 @@ public final class KioskApp extends Application {
         // Tự rửa và tiền mặt
         "ioFunctionCoils", "cashAcceptor", "cashPulseValue", "ioCashCounterReg", "ioCashCounterHolding", "ioCashEnableCoil",
         // Mô hình màn hình: single = riêng một khoang, shared = dùng chung cho nhiều khoang
-        "screenMode", "bayNo", "bayCount", "bayButtons"};
+        "screenMode", "bayNo", "bayCount", "bayButtons",
+        // Camera biển số: của khoang (Mô hình 1), của lối vào chung (Mô hình 2), và cổng nhận trên màn hình này
+        "cameraHost", "cameraEntrance", "cameraPort"};
 
     private Agent agent;
     private SqliteStore store;
@@ -44,6 +53,7 @@ public final class KioskApp extends Application {
     private BayGroup bays;                                  // Mô hình 2; null ở Mô hình 1
     private final Map<Integer, SqliteStore> bayStores = new HashMap<>();
     private DemoBackend demoStation;
+    private StationLinks links;                             // camera và bảng liên kết, cả hai mô hình
 
     static final KioskLog LOG = new KioskLog() {
         public void info(String m) { Log.i(TAG, m); }
@@ -131,6 +141,9 @@ public final class KioskApp extends Application {
         J.put(o, "bayNo", p.getString("bayNo", ""));
         J.put(o, "bayCount", p.getString("bayCount", "2"));
         J.put(o, "bayButtons", p.getString("bayButtons", "0"));
+        J.put(o, "cameraHost", p.getString("cameraHost", ""));
+        J.put(o, "cameraEntrance", p.getString("cameraEntrance", ""));
+        J.put(o, "cameraPort", p.getString("cameraPort", String.valueOf(StationLinks.DEFAULT_PORT)));
         J.put(o, "bays", bayConfigs());
         J.put(o, "configured", isConfigured());
         return o;
@@ -157,6 +170,7 @@ public final class KioskApp extends Application {
     }
 
     public synchronized void restartAgent() {
+        if (links != null) { links.stop(); links = null; }
         if (agent != null) { agent.stop(); agent = null; }
         if (bays != null) { bays.stop(); bays = null; }
         startAgent();
@@ -169,12 +183,12 @@ public final class KioskApp extends Application {
     private synchronized void startAgent() {
         startError = null;
         simulator = null;
-        if (isShared()) { startBays(); return; }
+        if (isShared()) { startBays(); startLinks(); return; }
         try {
             SharedPreferences p = prefs();
             PlcSimulator[] sim = new PlcSimulator[1];
             agent = build(isDemoServer() ? new DemoBackend() : null, p.getString("deviceToken", ""), p.getString("plcHost", ""),
-                p.getString("plcPort", "502"), p.getString("plcUnitId", "1"), "1".equals(p.getString("cashAcceptor", "0")), true, store, sim);
+                p.getString("plcPort", "502"), p.getString("plcUnitId", "1"), "1".equals(p.getString("cashAcceptor", "0")), true, singleNumber(), store, sim);
             simulator = sim[0];
             agent.setHooks(() -> {
                 Intent i = getPackageManager().getLaunchIntentForPackage(getPackageName());
@@ -182,11 +196,60 @@ public final class KioskApp extends Application {
                 Runtime.getRuntime().exit(0);
             });
             agent.start();
+            startLinks();
             LOG.info("Agent đã chạy: máy chủ=" + (isDemoServer() ? "demo" : p.getString("backendUrl", "")) + ", driver=" + agent.driver().name());
         } catch (Exception e) {
             startError = e.getMessage();
             LOG.error("Không khởi động được agent", e);
         }
+    }
+
+    /** Mô hình 1: số khoang ghi trong Cài đặt, 0 nếu để trống hoặc không phải số (khi đó không so số khoang). */
+    private int singleNumber() { return StationLinks.number(prefs().getString("bayNo", ""), 0); }
+
+    // ----- Liên kết camera, tủ điều khiển và khóa thiết bị theo khoang -----
+    private void startLinks() {
+        SharedPreferences p = prefs();
+        List<StationLinks.BaySpec> specs = new ArrayList<>();
+        BayGroup g = bays;
+        String entrance = "";
+        if (g != null) {
+            for (BayGroup.Bay b : g.all()) {
+                JSONObject c = bayConfigs().optJSONObject(b.no - 1);
+                specs.add(new StationLinks.BaySpec(b.no, b.name, c == null ? "" : c.optString("camera")));
+            }
+            entrance = p.getString("cameraEntrance", "");
+        } else {
+            g = new BayGroup();
+            String no = p.getString("bayNo", "").trim(), name = no.isEmpty() ? "Khoang này" : "Khoang " + no;
+            g.put(new BayGroup.Bay(singleNumber(), name, agent, simulator, null));
+            specs.add(new StationLinks.BaySpec(singleNumber(), name, p.getString("cameraHost", "")));
+        }
+        links = new StationLinks(g, specs, entrance, toInt(p.getString("cameraPort", ""), StationLinks.DEFAULT_PORT), LOG);
+        links.start();
+    }
+
+    /** Bảng liên kết cho nhân viên và người lắp đặt (LNK-02). */
+    public JSONObject linksJson() {
+        StationLinks l;
+        synchronized (this) { l = links; }
+        return l == null ? new JSONObject() : l.view(localIp());
+    }
+
+    /** Địa chỉ của màn hình trong mạng nội bộ, để điền vào camera. Trả null nếu chưa có mạng. */
+    private static String localIp() {
+        String any = null;
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || n.isLoopback()) continue;
+                for (InetAddress a : Collections.list(n.getInetAddresses())) {
+                    if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
+                    if (n.getName().startsWith("eth")) return a.getHostAddress();   // có dây thì ưu tiên hơn Wi-Fi
+                    any = a.getHostAddress();
+                }
+            }
+        } catch (Exception e) { LOG.warn("Không đọc được địa chỉ mạng: " + e.getMessage()); }
+        return any;
     }
 
     private boolean isDemoServer() {
@@ -220,7 +283,7 @@ public final class KioskApp extends Application {
             PlcSimulator[] sim = new PlcSimulator[1];
             // Máy nhận tiền giấy là của màn hình, không của khoang nào: chưa dùng ở màn hình chung (STA-08).
             Agent a = build(demo, c.optString("deviceToken").trim(), c.optString("plcHost").trim(), c.optString("plcPort", "502"), c.optString("plcUnitId", "1"),
-                false, false, st, sim);
+                false, false, StationLinks.number(name, no), st, sim);
             // Lệnh khởi động lại từ xa chỉ khởi động lại đúng khoang đó: thoát cả ứng dụng sẽ cắt ngang khách ở khoang khác.
             a.setHooks(() -> new Thread(() -> restartBay(no, a), "restart-bay-" + no).start());
             a.start();
@@ -242,12 +305,13 @@ public final class KioskApp extends Application {
 
     /** Dựng một Agent cho một khoang. demo khác null: dùng máy chủ thử đó. sim[0] nhận máy giả lập nếu có. */
     private Agent build(DemoBackend demo, String token, String host, String port, String unit, boolean cashAcceptor, boolean simCash,
-                        SqliteStore st, PlcSimulator[] sim) {
+                        int number, SqliteStore st, PlcSimulator[] sim) {
         SharedPreferences p = prefs();
         boolean shared = isShared();
         KioskSettings set = new KioskSettings();
         set.softwareVersion = versionName();
         set.bayButtons = bayButtons();
+        set.bayNumber = number;
         Backend backend = demo != null ? demo : new HttpBackend(p.getString("backendUrl", "").trim(), token, set.softwareVersion, 10000);
         String kind = p.getString("driver", "simulator");
         // Mỗi xung của máy nhận tiền giấy ứng với bao nhiêu đồng (thường 1.000, 5.000 hoặc 10.000 tùy cách cài máy nhận tiền).

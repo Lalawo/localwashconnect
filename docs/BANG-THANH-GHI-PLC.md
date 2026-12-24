@@ -67,6 +67,7 @@ trong cấu hình quy trình của WashConnect.
 | 30011 | CASH_PULSES | Bộ đếm xung của máy nhận tiền giấy, đếm vòng 0–65535 |
 | 30012 | START_PRESSES | Bộ đếm số lần bấm nút Bắt đầu / Tiếp tục tại khoang tự rửa, đếm vòng 0–65535. Không có nút thì trả 0 |
 | 30013 | PAUSE_PRESSES | Bộ đếm số lần bấm nút Tạm dừng tại khoang tự rửa, đếm vòng 0–65535. Không có nút thì trả 0 |
+| 30014 | BAY_CODE | Số khoang của tủ này (1, 2, 3...), ghi cố định khi lập trình. Kiosk đọc riêng mỗi 5 giây và **khóa bán** nếu khác số khoang đã khai báo, để khách trả tiền khoang này mà máy khoang khác không chạy nhầm. 0 hoặc không có thanh ghi này thì kiosk không kiểm tra |
 
 Nút tại khoang chỉ báo số lần bấm: PLC **không tự mở nước** khi khách bấm. Kiosk kiểm tra đã trả tiền rồi mới gửi lệnh 4.
 Nút dừng khẩn cấp vẫn đấu cứng, không đi qua hai thanh ghi này. Trạm dùng một màn hình cho nhiều khoang: mỗi khoang một tủ điều khiển

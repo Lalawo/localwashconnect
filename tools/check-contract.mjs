@@ -22,6 +22,7 @@ const SCHEMA = {
   paymentIntent: 'DeviceCreatePaymentIntentBody',
   ackCommand: 'DeviceAckCommandBody',
   anprLatest: 'DeviceAnprLatestQueryParams',
+  anprEvent: 'DeviceAnprEventBody',
 };
 const lines = readFileSync(jsonl, 'utf8').split('\n').filter(Boolean);
 const count = {};

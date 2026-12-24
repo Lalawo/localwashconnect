@@ -345,3 +345,6 @@ h2 .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); pa
 .portrait .tile .tn { font-size: calc(var(--u) * 7); }
 .portrait header { flex-wrap: wrap; }
 .portrait .baytag { order: 3; width: 100%; justify-content: center; margin: calc(var(--u) * 1) 0 0; }
+
+/* Bảng liên kết thiết bị (LNK-02) */
+.link{margin:6px 0;line-height:1.5}

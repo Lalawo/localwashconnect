@@ -125,11 +125,24 @@ chờ mời khách chạy xe vào. Có camera đọc biển số (ANPR) ở lố
 Sau đó khách chọn Tự rửa hay Rửa tự động, chọn gói rồi trả tiền như bình thường. Xe đi ra không làm kiosk tự chuyển bước, vì
 WashConnect chỉ báo cho kiosk các lần đọc ở chiều xe vào.
 
+**Phần mềm không tự đọc biển số từ camera thường.** Cần camera ANPR, tức là loại tự đọc được biển số (dòng ANPR/LPR của
+Hikvision, Dahua), và phải hỏi người bán xác nhận camera đọc được biển số **Việt Nam**, gồm cả biển xe máy nếu trạm rửa xe máy. Camera
+thường chỉ dùng được khi có thêm một máy chạy phần mềm đọc biển số gửi kết quả về màn hình.
+
 Cài camera:
 
-1. Lắp một camera ANPR (loại có sẵn chức năng đọc biển số, ví dụ dòng ANPR/LPR của Hikvision, Dahua) hướng vào đầu xe tại lối vào, trước màn hình kiosk.
-2. Nhờ kỹ thuật viên cấu hình camera (hoặc phần mềm đi kèm) gửi sự kiện biển số về WashConnect tại `POST /api/device/anpr/events`, dùng một khóa thiết bị riêng cho camera, gắn với đúng làn rửa.
-3. Thử: cho một xe đỗ trước camera. Trong vài giây màn hình kiosk tự chuyển bước, góc trên có dòng "📷 Biển số ...".
+1. Lắp camera cùng mạng nội bộ với màn hình và đặt IP cố định cho cả hai. Mỗi khoang một camera nhìn vào đầu xe. Mô hình 2 cũng dùng được một camera ở lối vào chung.
+2. Trên màn hình: menu nhân viên, **Cài đặt**, điền IP camera của từng khoang (hoặc camera lối vào chung), rồi lưu.
+3. Mở menu nhân viên, **Liên kết thiết bị**, ghi lại địa chỉ hiện ở cuối bảng, ví dụ `http://192.168.1.50:8099/`.
+4. Trên trang cài đặt của camera, điền địa chỉ đó. Hikvision: mục HTTP Listening (hoặc Alarm Server). Dahua: mục ITSAPI (hoặc Platform Server), điền IP và cổng. Tên mục có thể khác theo đời camera.
+5. Cho một xe đỗ trước camera. Màn hình tự chuyển bước, và bảng **Liên kết thiết bị** ghi biển số vừa đọc ở đúng khoang đó.
+6. Thử ít nhất 50 xe, cả ban ngày, ban đêm và lúc trời mưa, ghi lại bao nhiêu xe đọc đúng, trước khi mở cho khách.
+
+### Kiểm tra liên kết từng khoang
+
+Bảng **Liên kết thiết bị** cho biết mỗi khoang đang nối với khoang nào trên WashConnect, tủ điều khiển nào và camera nào. Dấu đỏ là nối sai hoặc mất
+kết nối. Hai khoang trùng khóa, trùng tủ hoặc trùng camera thì Cài đặt không cho lưu. Tủ điều khiển có ghi số khoang (thanh ghi 30014) mà khác số
+khoang đã khai báo thì khoang đó tự khóa bán. Tủ không ghi số khoang thì người lắp phải bấm **Chạy thử chương trình** ở từng khoang và nhìn đúng máy chạy.
 
 **Hỏi thông tin chủ xe hay không** là cài đặt của từng kiosk trên WashConnect (trường `ownerInfo` trong cấu hình thiết bị,
 mục `kiosk`). Chưa cài gì thì WashConnect dùng **bắt buộc điền**.

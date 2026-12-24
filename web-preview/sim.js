@@ -244,6 +244,8 @@
     var s = null;           // lượt đang diễn ra
     var paused = false;
     var detected = null;    // biển số camera vừa đọc
+    var linked;             // lần đọc khách đang dùng do giao diện nói rõ (ANPR-12), undefined = chưa nói
+    var lastRead = null;    // lần đọc gần nhất, cho bảng liên kết
     var anprSeq = 0;
     var anprOn = true;      // máy chủ có trả biển số camera đọc (false: trạm không có camera)
     // Thông tin chủ xe: máy chủ thật mặc định "required" (bắt buộc). owners: biển số đã đăng ký và họ tên chủ xe (như bảng xe của máy chủ).
@@ -305,7 +307,7 @@
     function ownerMode() { return ownerInfo === 'optional' || ownerInfo === 'required' ? ownerInfo : 'off'; }
     /** Tên đã che như máy chủ: "NGUYEN VAN AN" thành "NGUYEN V. A.". */
     function maskName(n) { var w = String(n).split(/\s+/); return w[0] + w.slice(1).map(function (x) { return ' ' + x.charAt(0) + '.'; }).join(''); }
-    function displayPlate(k) { var mm = /^(\d{2}[A-Z]{1,2})(\d{4,5})$/.exec(k); return mm ? mm[1] + '-' + (mm[2].length === 5 ? mm[2].slice(0, 3) + '.' + mm[2].slice(3) : mm[2]) : k; }
+    function displayPlate(k) { var mm = /^(\d{2}[A-Z]{1,2})(\d{4,5})$/.exec(k) || /^(\d{2}[A-Z]\d)(\d{5})$/.exec(k); return mm ? mm[1] + '-' + (mm[2].length === 5 ? mm[2].slice(0, 3) + '.' + mm[2].slice(3) : mm[2]) : k; }
     function isSelf() { return !!s && s.washModel === SELF; }
 
     /** Gói như giao diện nhận từ Agent: kèm hình thức, quy trình và các công đoạn để hiển thị. */
@@ -535,12 +537,22 @@
       o.anpr = anprOn;
       if (detected && !s) o.detected = { id: detected.id, plateNumber: detected.plateNumber, displayPlate: detected.displayPlate,
         needsConfirmation: detected.needsConfirmation, registered: !!detected.customerName, customerName: detected.customerName,
+        confidence: detected.confidence, capturedAt: detected.capturedAt, entrance: false,
         vehicleType: detected.customerName ? (vehicleOf[detected.plateNumber] || null) : null };
       var sj = sessionJson();
       if (sj) o.session = sj;
       return o;
     }
 
+    /** Một dòng của bảng liên kết (LNK-02), cùng dạng với core/StationLinks.java. */
+    function linkRow() {
+      var no = opts.bayNo || opts.singleNo || '', name = no ? 'Khoang ' + no : 'Khoang này';
+      return { no: opts.bayNo || 0, name: name, ok: true, items: [
+        { part: 'Máy chủ', level: 'ok', text: (opts.bayName || 'Khu rửa 1') + ' (giả lập)' },
+        { part: 'Tủ điều khiển', level: 'warn', text: 'Máy giả lập, chưa nối máy thật' },
+        !anprOn ? { part: 'Camera', level: 'warn', text: 'Chưa khai báo camera, khách tự gõ biển số' }
+          : { part: 'Camera', level: 'ok', text: 'Camera giả lập' + (lastRead ? ': đọc ' + lastRead : '') }] };
+    }
     function pinOk(pin) { return String(pin) === STAFF_PIN; }
 
     /** Khách bấm một nút ở công đoạn tự rửa đang chạy. Trả '' nếu được nhận, hoặc mã từ chối (cùng mã với Agent). */
@@ -563,8 +575,13 @@
     // ---------- Cầu nối: cùng tên hàm với KioskBridge.java ----------
     var bridge = {
       snapshot: function () { return JSON.stringify(snapshotObj()); },
+      /** Lần camera đọc khách đang dùng, '' nếu khách tự gõ. Gọi ngay trước select, như KioskBridge.java. */
+      linkDetection: function (json) { try { linked = json ? JSON.parse(json) : null; } catch (e) { linked = null; } },
+      links: function (pin) { return pinOk(pin) ? JSON.stringify({ bays: [linkRow()], problems: [], cameraUrl: 'http://192.168.1.50:8099/' }) : ''; },
       select: function (packageId, optionCodesJson, method, plate, phone, ownerName, vehicleType) {
         step();
+        var cam = linked === undefined ? detected : linked, camKnown = cam && (cam.registered || cam.customerName);
+        linked = undefined;
         if (s) return 'session_active';
         var br = blockReason(); if (br) return br;
         var offer = findPkg(packageId, vehicleType || null);
@@ -578,16 +595,16 @@
           if (!owner) return 'Họ tên chủ xe cần từ 2 đến 60 chữ cái';
           if (!pn) return 'Số điện thoại cần đủ 10 số, bắt đầu bằng số 0';
         }
-        if (mode === 'required' && !owner && plt && detected && !detected.customerName && plt === detected.plateNumber) return 'Cần họ tên và số điện thoại chủ xe';
+        if (mode === 'required' && !owner && plt && cam && !camKnown && plt === cam.plateNumber) return 'Cần họ tên và số điện thoại chủ xe';
         var wf = wfOf(p);
         var codes = []; try { codes = JSON.parse(optionCodesJson || '[]') || []; } catch (e) { codes = []; }
         codes = codes.filter(function (c) { return p.options.some(function (o) { return o.code === c; }); });
         var amount = offer.price; p.options.forEach(function (o) { if (codes.indexOf(o.code) >= 0) amount += o.price; });
         var pl = normPlate(plate), source = 'manual';
-        if (detected) { source = pl && pl === detected.plateNumber ? 'anpr' : (pl ? 'anpr_corrected' : 'manual'); }
+        if (cam) { source = pl && pl === cam.plateNumber ? 'anpr' : (pl ? 'anpr_corrected' : 'manual'); }
         s = {
           id: 'web-' + (opts.bayNo || 1) + '-' + now(), state: 'CREATING', t0: now(), packageId: p.id, packageName: p.name, amount: amount, washModel: wf.washModel,
-          workflowCode: wf.code, method: method, options: codes, plateNumber: pl, phone: normPhone(phone), plateSource: source,
+          workflowCode: wf.code, method: method, options: codes, plateNumber: pl, phone: normPhone(phone), plateSource: source, camId: cam && pl ? cam.id : null,
           paid: false, cashInserted: 0, owner: owner || null, vehicleType: offer.vt,
           ownerRequired: mode === 'required' && !!pl && pl.length >= 2 && !owners[pl] && !owner
         };
@@ -599,7 +616,7 @@
           s.plan = planFor(p, codes);
           s.steps = s.plan.map(function (x) { return x[0]; });
         }
-        detected = null; // một lần nhận diện chỉ dùng cho một lượt
+        if (cam && detected && detected.id === cam.id) detected = null; // một lần nhận diện chỉ dùng cho một lượt
         log('Khách chọn gói ' + p.name + ' (' + (wf.washModel === SELF ? 'tự rửa' : 'rửa tự động') + ', quy trình ' + wf.code + '), ' + amount + ' đ' +
           (vehicleTypesOn.length > 1 ? ', ' + VEHICLE_NAMES[offer.vt] : '') + ', biển số ' + (pl || 'không nhập') + ' (' + source + ')' +
           (owner ? ', khách điền thông tin chủ xe' : ''));
@@ -714,7 +731,8 @@
         if (!plate) return 'Biển số không hợp lệ';
         var name = owners[plate];
         detected = { id: 'anpr-web-' + (opts.bayNo || 1) + '-' + (++anprSeq), plateNumber: plate, displayPlate: displayPlate(plate), needsConfirmation: kind === 'unsure',
-          customerName: name ? maskName(name) : null, at: now() };
+          customerName: name ? maskName(name) : null, at: now(), capturedAt: new Date(now()).toISOString(), confidence: kind === 'unsure' ? 72 : 96 };
+        lastRead = detected.displayPlate;
         log('GIẢ LẬP: camera đọc được biển số ' + detected.displayPlate + (name ? ' (khách quen)' : ' (chưa đăng ký)') + (kind === 'unsure' ? ', chưa chắc chắn' : ''));
         return '';
       },
@@ -862,7 +880,7 @@
       },
       info: function () {
         step();
-        return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null,
+        return { machine: m.state, estop: m.estop, noCar: m.noCar, paused: paused, session: s ? s.state : null, plateSource: s ? s.plateSource : null, camId: s ? s.camId : null,
           washModel: s ? s.washModel : null, method: s ? s.method : null, cashInserted: s ? s.cashInserted : 0, gateOpen: gateOpen(),
           plateNumber: s ? s.plateNumber : null, owner: s ? s.owner : null, ownerInfo: ownerMode(), anpr: anprOn,
           holdCar: !!m.holdCar, exitPending: !!exitWait, exits: exits.length, vehicleTypes: vehicleTypesOn.slice(), vehicleType: s ? s.vehicleType : null,
@@ -871,7 +889,7 @@
     };
 
     log('Mở bản thử trên web');
-    return { bridge: bridge, test: test, timings: T, snapshot: snapshotObj };
+    return { bridge: bridge, test: test, timings: T, snapshot: snapshotObj, linkRow: linkRow };
   }
 
   // =====================================================================
@@ -893,6 +911,13 @@
       },
       useBay: function (no) { cur = sim(no) ? no : 0; return cur === no; },
       releaseDetection: function (id) { each(function (x) { x.test.releaseDetection(id); }); },
+      linkDetection: function (json) {
+        if (!cur) return;
+        sim(cur).bridge.linkDetection(json);
+      },
+      links: function (pin) {
+        return String(pin) === STAFF_PIN ? JSON.stringify({ bays: sims.map(function (x) { return x.linkRow(); }), problems: [], cameraUrl: 'http://192.168.1.50:8099/' }) : '';
+      },
       demoDetect: function (kind) { return (cur ? sim(cur) : sims[0]).bridge.demoDetect(kind); },
       checkPin: sims[0].bridge.checkPin,
       staff: function (pin, action, arg) {

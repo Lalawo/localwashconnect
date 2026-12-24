@@ -12,6 +12,7 @@
   var OWNER_RANK = { off: 0, optional: 1, required: 2 };
 
   function pkgKey(p) { return p.id + '|' + (p.vehicleType || ''); }
+  function time(t) { return Date.parse(t) || 0; }
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
 
   /** Khoang đang ở tình trạng nào, gọn cho sơ đồ trạm. */
@@ -79,7 +80,11 @@
       });
       if ((OWNER_RANK[b.ownerInfo] || 0) > OWNER_RANK[owner]) owner = b.ownerInfo;
     });
-    all.forEach(function (b) { if (!det && b.detected && !b.session) { det = {}; for (var f in b.detected) det[f] = b.detected[f]; det.bay = b.no; } });
+    // Nhiều camera cùng thấy xe: chào xe vừa tới sau cùng. bay là khoang giữ lần đọc này, để mua ở khoang khác thì chuyển sang (ANPR-12).
+    all.forEach(function (b) {
+      if (!b.detected || b.session || (det && time(det.capturedAt) >= time(b.detected.capturedAt))) return;
+      det = {}; for (var f in b.detected) det[f] = b.detected[f]; det.bay = b.no;
+    });
     var anyFree = all.some(function (b) { return !!b.salesOpen; });
     var out = {
       shared: true, bayNo: 0, bays: all.map(summary), bayButtons: !!raw.bayButtons, version: raw.version, deviceOwner: raw.deviceOwner,
