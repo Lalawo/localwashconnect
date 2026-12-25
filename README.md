@@ -53,6 +53,7 @@ android/app/src/main/java/vn/localwashconnect/kiosk/
   app/    Phần Android: màn hình, chế độ kiosk, tự mở khi bật máy, SQLite
 android/app/src/main/assets/ui/   Giao diện cảm ứng (HTML/CSS/JS), dùng chung cho ứng dụng và bản thử trên web
   station.js                      Mô hình 2: gộp trạng thái các khoang thành sơ đồ trạm
+  admin.js                        Bảng quản trị: tổng quan, khoang rửa, lượt rửa, liên kết, cài đặt, nhật ký
   art.js                          Hình xe, khoang rửa và biểu tượng (SVG vẽ sẵn, không tải từ ngoài)
 web-preview/server.js             Máy chủ web của bản thử (npm start, cổng 3000)
 web-preview/sim.js                Bộ giả lập máy chủ và máy rửa cho bản thử trên web, không nằm trong APK

@@ -1,6 +1,6 @@
 'use strict';
 // MÔ HÌNH 2: một màn hình dùng chung cho nhiều khoang. Chạy đúng station.js và app.js của ứng dụng trên trạm giả lập nhiều khoang.
-// Mã yêu cầu lấy từ specs/02-yeu-cau.md: STA-01 đến STA-09, BTN-02, WEB-09.
+// Mã yêu cầu lấy từ specs/02-yeu-cau.md: STA-01 đến STA-09, BTN-02, WEB-09, ADM-01 đến ADM-05.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,7 +10,7 @@ const { createStation, createSim } = require('../sim.js');
 
 const UI = path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'ui');
 const Station = require(path.join(UI, 'station.js'));
-const SRC = ['station.js', 'art.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI, f), 'utf8'));
+const SRC = ['station.js', 'art.js', 'admin.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI, f), 'utf8'));
 
 function fakeEl() {
   const set = new Set(['hidden']);
@@ -224,7 +224,7 @@ test('STA-07: nhân viên nhập PIN thấy mọi khoang, tạm ngưng một kho
   r.keys(['1', '2', '3', '4', 'OK']);
   assert.match(r.overlay(), /Khoang 1 .*Đang trả tiền.*Khoang 4/);
   r.ov({ 'data-s': 'bay', 'data-a': '3' });
-  assert.match(r.overlay(), /Nhân viên · Khoang 3/);
+  assert.match(r.overlay(), /Mọi khoang Khoang 3/);
   r.ov({ 'data-s': 'pause' });
   assert.equal(r.st.current(), 1, 'việc của nhân viên ở khoang 3 không làm khách ở khoang 1 bị đổi khoang');
   assert.deepEqual(r.st.bays.map((b) => b.test.info().paused), [false, false, true, false]);
@@ -372,7 +372,62 @@ test('LNK-02: menu nhân viên mở được bảng liên kết, chỗ sai hiệ
   r.st.bridge.links = () => JSON.stringify({ problems: ['Trùng <b>'], bays: [{ no: 1, name: 'Khoang 1', ok: false, items: [{ part: 'Camera', level: 'bad', text: 'không liên lạc được' }] }] });
   r.ov({ 'data-s': 'again' });
   assert.match(r.overlay(), /✕ Trùng &lt;b&gt;/);
-  assert.match(r.overlay(), /✕ Camera không liên lạc được/);
-  r.ov({ 'data-s': 'back' });
-  assert.match(r.overlay(), /Nhân viên trực trạm/);
+  assert.match(r.overlay(), /✕ Camera +không liên lạc được/);
+  r.ov({ 'data-s': 'go', 'data-a': 'home' });
+  assert.match(r.overlay(), /Thiết bị nối chưa đúng Trùng &lt;b&gt;/, 'chỗ nối sai cũng thành việc cần làm ở trang Tổng quan');
+});
+
+test('ADM-01: bảng quản trị có đủ các trang, dùng được ở cả hai mô hình', () => {
+  for (const opts of [undefined, { single: '3' }]) {
+    const r = rig(opts);
+    r.menu(); r.keys(['1', '2', '3', '4', 'OK']);
+    assert.match(r.overlay(), opts ? /Mô hình 1/ : /Mô hình 2 Một màn hình, 4 khoang/);
+    for (const [tab, seen] of [['home', /Khách đã trả hôm nay/], ['bays', opts ? /Khoang 3 .*Chạy thử máy/ : /Khoang 1 .*Khoang 4/], ['wash', /Lượt rửa/], ['links', /Địa chỉ điền vào camera/], ['log', /Nhật ký/]]) {
+      r.ov({ 'data-s': 'go', 'data-a': tab }); assert.match(r.overlay(), seen);
+    }
+  }
+});
+
+test('ADM-02: Tổng quan nêu việc cần làm theo trạng thái thật, làm xong thì việc tự mất', () => {
+  const r = rig();
+  r.menu(); r.keys(['1', '2', '3', '4', 'OK']);
+  assert.match(r.overlay(), /Trạm đang chạy tốt/);
+  r.st.bays[1].test.fault(); r.st.bays[2].test.setPaused(true); r.wait(2500);
+  assert.match(r.overlay(), /1 việc cần xử lý ngay .*Khoang 2 máy đang báo lỗi .*Khoang 3 đang tạm ngưng bán/);
+  r.ov({ 'data-s': 'resume', 'data-b': '3' });
+  assert.equal(r.st.bays[2].test.info().paused, false);
+  assert.doesNotMatch(r.overlay(), /Khoang 3 đang tạm ngưng/);
+  r.st.bays[1].test.reset(); r.wait(2500);
+  assert.match(r.overlay(), /Trạm đang chạy tốt/);
+});
+
+test('ADM-02: khách đã trả mà máy dừng thì hiện ở Tổng quan và ở trang Lượt rửa, tiền tính đúng một lần', () => {
+  const r = rig();
+  r.buy('SELF_WASH', 'SELF_BASIC', 1); r.click('demoPay'); r.wait(3000);
+  r.st.bays[0].test.fault(); r.wait(1000);
+  r.menu(); r.keys(['1', '2', '3', '4', 'OK']);
+  assert.match(r.overlay(), /Khách đã trả 30\.000 đ nhưng chưa rửa xong/);
+  assert.match(r.overlay(), /Khách đã trả hôm nay 30\.000 đ 1 lượt/);
+  r.ov({ 'data-s': 'go', 'data-a': 'wash:owed' });
+  assert.match(r.overlay(), /1 lượt .*Máy dừng giữa chừng/);
+});
+
+test('ADM-04: chạy thử máy phải hỏi lại, bấm Không thì máy đứng yên', () => {
+  const r = rig();
+  r.menu(); r.keys(['1', '2', '3', '4', 'OK']);
+  r.ov({ 'data-s': 'bay', 'data-a': '4' }); r.ov({ 'data-s': 'test', 'data-a': '1', 'data-b': '4' });
+  assert.match(r.overlay(), /Máy sẽ chạy thật/);
+  r.ov({ 'data-s': 'no' }); assert.equal(r.st.bays[3].test.info().machine, 'ready');
+  r.ov({ 'data-s': 'test', 'data-a': '1', 'data-b': '4' }); r.ov({ 'data-s': 'yes' });
+  assert.equal(r.st.bays[3].test.info().machine, 'washing');
+  assert.equal(r.st.bays[0].test.info().machine, 'ready');
+});
+
+test('ADM-05: bỏ quên bảng quản trị 5 phút thì tự đóng, mở lại phải nhập PIN', () => {
+  const r = rig();
+  r.menu(); r.keys(['1', '2', '3', '4', 'OK']);
+  r.wait(200000); assert.match(r.overlay(), /Quản trị trạm/);
+  r.ov({ 'data-s': 'go', 'data-a': 'log' }); r.wait(200000); assert.match(r.overlay(), /Nhật ký/);
+  r.wait(110000); assert.equal(r.overlay().trim(), '');
+  r.menu(); assert.match(r.overlay(), /Nhập mã PIN/);
 });

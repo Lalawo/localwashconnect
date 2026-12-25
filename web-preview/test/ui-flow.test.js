@@ -10,6 +10,7 @@ const vm = require('node:vm');
 const { createSim } = require('../sim.js');
 
 const ART_JS = fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'ui', 'art.js'), 'utf8');
+const ADMIN_JS = fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'ui', 'admin.js'), 'utf8');
 const APP_JS = fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'ui', 'app.js'), 'utf8');
 
 function fakeEl() {
@@ -40,7 +41,7 @@ function uiRig(options) {
   const ctx = { document, console, setTimeout: () => 0, clearTimeout() {}, innerWidth: 1280, innerHeight: 800, Kiosk: sim.bridge };
   ctx.window = ctx;
   ctx.addEventListener = () => {};
-  vm.runInNewContext(ART_JS + '\n' + APP_JS, ctx);
+  vm.runInNewContext(ART_JS + '\n' + ADMIN_JS + '\n' + APP_JS, ctx);
   const main = document.getElementById('main');
 
   const refresh = () => ctx.KioskUI.refresh();

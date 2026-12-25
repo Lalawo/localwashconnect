@@ -23,6 +23,7 @@ const FILES = {
   'app.js': path.join(UI_DIR, 'app.js'),
   'station.js': path.join(UI_DIR, 'station.js'),
   'art.js': path.join(UI_DIR, 'art.js'),
+  'admin.js': path.join(UI_DIR, 'admin.js'),
   'qrcode.js': path.join(UI_DIR, 'qrcode.js'),
   ...Object.fromEntries(fs.readdirSync(UI_DIR).filter((f) => f.endsWith('.woff2')).map((f) => [f, path.join(UI_DIR, f)])),
   'sim.js': path.join(__dirname, 'sim.js'),

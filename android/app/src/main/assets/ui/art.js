@@ -21,6 +21,15 @@
     phone: '<path d="M6 3.500h3.500L11 8 8.800 9.800a12 12 0 0 0 5.400 5.400L16 13l4.500 1.500V18a2.500 2.500 0 0 1-2.700 2.500A15.500 15.500 0 0 1 3.500 6.200 2.500 2.500 0 0 1 6 3.500z"/>',
     pay: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM17.500 17.500H20V20h-2.500z"/>',
     exit: '<path d="M12 4v13M6 11.500l6 6 6-6"/>',
+    home: '<path d="M4 11l8-7 8 7v9h-5.500v-5.500h-5V20H4z"/>',
+    list: '<path d="M8.500 6.500H20M8.500 12H20M8.500 17.500H20M4.500 6.500h.1M4.500 12h.1M4.500 17.500h.1"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>',
+    gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    lock: '<rect x="5" y="10.500" width="14" height="10" rx="2"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3M12 14.500v2"/>',
+    screen: '<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M12 16.500V20M8 20h8"/>',
+    play: '<path d="M8 5.500l10 6.500-10 6.500z"/>',
+    pause: '<path d="M8.500 6v12M15.500 6v12"/>',
+    refresh: '<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300L19.500 9M19.500 4.500V9H15"/>',
     star: '<path d="M12 3.200l2.700 5.700 6.200.8-4.600 4.300 1.200 6.200L12 17.200l-5.500 3 1.200-6.200L3.100 9.700l6.200-.8z"/>'
   };
   function icon(name, cls) {
@@ -106,7 +115,7 @@
       '<path d="M96 640V212c0-84 56-138 140-138h168c84 0 140 54 140 138v428z" fill="#0d3fd0"/><path d="M126 640V222c0-72 46-118 118-118h152c72 0 118 46 118 118v418z" fill="url(#in)"/>' +
       '<path d="M0 640l150-118h340l150 118z" fill="#0a2c94"/><path d="M150 522h340l24 19H126z" fill="#123fbf"/>' +
       '<g class="lamps" fill="#d9f3ff"><rect x="232" y="118" width="176" height="9" rx="4.500"/><rect x="138" y="236" width="8" height="150" rx="4"/><rect x="494" y="236" width="8" height="150" rx="4"/></g>';
-    var cam = mode === 'arrive' || mode === 'scan' || mode === 'found';
+    var cam = mode === 'arrive' || mode === 'scan' || mode === 'found' || mode === 'empty';
     var beam = cam ? '<path class="beam" d="M320 176L' + (two ? '244 540h152' : '196 540h248') + 'z" fill="url(#bm)"/>' : '';
     var eye = cam ? '<path d="M312 104h16v34h-16z" fill="#0b1f63"/><rect x="284" y="132" width="72" height="42" rx="12" fill="#f7fbff"/><path d="M320 132h24a12 12 0 0 1 12 12v18a12 12 0 0 1-12 12h-24z" fill="#cfdcf5"/><circle cx="320" cy="154" r="15" fill="#0b1526"/><circle class="led" cx="320" cy="154" r="7" fill="#38d6ff"/>' : '';
     var floor = mode === 'out' ? '<g class="go" fill="none" stroke="#ffd23f" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><path class="g0" d="M282 580l38 16 38-16"/><path class="g1" d="M272 606l48 20 48-20"/></g>' : '';
@@ -116,8 +125,9 @@
       '<linearGradient id="bd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd045"/><stop offset="1" stop-color="#f79c0a"/></linearGradient>' +
       '<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12306f"/><stop offset="1" stop-color="#4f9be8"/></linearGradient>' +
       '<linearGradient id="bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' +
-      wall + floor + '<g class="veh">' + v + '</g>' + beam + eye +
+      wall + floor + (mode === 'empty' ? '' : '<g class="veh">' + v + '</g>') + beam + eye +
       (mode === 'scan' ? brackets('#ffffff', two) + '<path class="line" d="M' + (two ? '258 440h124' : '226 454h188') + '" stroke="#38d6ff" stroke-width="6" stroke-linecap="round"/>' : '') +
+      (mode === 'stop' ? '<path d="M320 176l64 108H256z" fill="#ffd23f" stroke="#0b1f3a" stroke-width="8" stroke-linejoin="round"/><path d="M320 212v34M320 262v4" stroke="#0b1f3a" stroke-width="11" stroke-linecap="round"/>' : '') +
       (mode === 'found' ? brackets('#28e08a', two) : '') + (mode === 'wash' ? drops() : '') + (mode === 'out' ? sparkles() : '') + '</svg>';
   }
 

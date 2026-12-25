@@ -21,8 +21,9 @@
   // Một "đơn vị" (--u) được tính sao cho màn hình ngang luôn có ít nhất 150 x 100 đơn vị, màn hình dọc 77 x 146.
   // Nhờ vậy cùng một giao diện vừa với màn hình kiosk, máy tính bảng lẫn điện thoại, ngang hay dọc.
   function fit() {
-    var w = window.innerWidth, h = window.innerHeight;
-    if (!w || !h) return;
+    var w = window.innerWidth, h = window.innerHeight, f = document.activeElement;
+    if (!w || !h || (f && f.tagName === 'INPUT' && w === fit.w)) return;   // bàn phím vừa mở: giữ cỡ chữ và bố cục
+    fit.w = w;
     var portrait = h > w * 1.05;
     var u = portrait ? Math.min(w / 77, h / 146) : Math.min(w / 150, h / 100);
     u = Math.max(u, Math.min(4.6, w / (portrait ? 77 : 150))); // màn hình quá thấp: giữ chữ đọc được, phần thừa thì cuộn
@@ -803,6 +804,7 @@
     if (tag !== render.tag) { bt0.innerHTML = tag; render.tag = tag; if (tag) bt0.classList.remove('hidden'); else bt0.classList.add('hidden'); }
     $('station').textContent = snap.stationName || 'Washconnect';
     $('hotline').textContent = snap.hotline || '—';
+    var d = new Date(Date.now()); $('clock').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
     var b = $('banner'), bt = $('bannerText');
     if (snap.webPreview) { bt.textContent = 'BẢN THỬ TRÊN WEB · MÁY CHỦ VÀ MÁY RỬA ĐỀU GIẢ LẬP · KHÔNG THU TIỀN THẬT'; b.classList.remove('hidden'); }
     else if (snap.demo) { bt.textContent = 'CHẾ ĐỘ THỬ · KHÔNG THU TIỀN THẬT' + (snap.simulator ? ' · MÁY RỬA GIẢ LẬP' : ' · MÁY RỬA THẬT'); b.classList.remove('hidden'); }
@@ -923,9 +925,9 @@
       case 'rate': K.rate(parseInt(id, 10)); break;
       case 'dismiss': K.dismiss(); break;
       case 'demoPay':
-        if (snap.simulator) K.demoPay(''); else askPin(function (pin) { if (!K.demoPay(pin)) toast('Không giả lập được'); });
+        if (snap.simulator) K.demoPay(''); else admin.askPin(function (pin) { if (!K.demoPay(pin)) toast('Không giả lập được'); });
         break;
-      case 'setup': openSettings(''); break;
+      case 'setup': admin.setup(); break;
     }
     poll();
   }
@@ -942,7 +944,7 @@
 
   // ---------- Nhân viên: giữ góc trên trái 3 giây ----------
   var holdT = null;
-  function holdStart() { holdT = setTimeout(function () { if (snap.setup) openSettings(''); else openMenu(); }, 3000); }
+  function holdStart() { holdT = setTimeout(function () { openMenu(); }, 3000); }
   function holdEnd() { clearTimeout(holdT); }
   ['touchstart', 'mousedown'].forEach(function (ev) { $('hold').addEventListener(ev, holdStart); });
   ['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(function (ev) { $('hold').addEventListener(ev, holdEnd); });
@@ -988,199 +990,20 @@
     };
   }
 
-  function openMenu() { askPin(snap.shared ? openStation : openStaff); }
-
-  /** Chế độ nhân viên của màn hình dùng chung (STA-07): việc của cả trạm, và vào từng khoang. */
-  function openStation(pin, msg) {
-    var bays = snap.bays || [], web = !!snap.webPreview;
-    var rows = (raw.bays || []).map(function (b, i) {
-      var x = bays[i] || {}, m = b.machine || {};
-      return '<tr><td><b>' + esc(x.name) + '</b></td><td><span class="tag ' + (x.status === 'free' ? 'ok' : x.status === 'fault' || x.status === 'down' || x.status === 'off' ? 'bad' : '') + '">' + (BAY_TEXT[x.status] || '') + '</span></td>' +
-        '<td>' + esc(b.startError || m.offlineReason || (x.plate ? fmtPlate(x.plate) + (x.visitCode ? ' · ' + x.visitCode : '') : (BLOCK[x.reason] || [''])[0])) + '</td>' +
-        '<td>' + (b.backendOnline ? 'kết nối' : 'mất kết nối') + ' · chờ gửi ' + (b.outbox || 0) + '</td><td><button data-s="bay" data-a="' + b.no + '">Mở</button></td></tr>';
-    }).join('');
-    ov.innerHTML = '<div class="sheet"><h2>Nhân viên trực trạm <span class="tag">' + (web ? 'bản thử trên web' : 'v' + esc(snap.version)) + '</span></h2><div class="err" id="serr">' + esc(msg || '') + '</div>' +
-      '<div class="scrollx"><table class="bays"><tr><th>Khoang</th><th>Tình trạng</th><th>Chi tiết</th><th>Máy chủ</th><th></th></tr>' + rows + '</table></div>' +
-      '<div class="grid"><button class="bad" data-s="pause_all">Tạm ngưng bán cả trạm</button><button class="ok" data-s="resume_all">Mở bán lại cả trạm</button><button data-s="links">Liên kết thiết bị</button>' +
-      (web ? '' : '<button data-s="settings">Cài đặt</button><button data-s="restart">Khởi động lại phần mềm</button><button class="quiet" data-s="exit">Thoát kiosk (vào Android)</button>') +
-      (snap.deviceOwner ? '<button class="quiet" data-s="relock">Khóa lại kiosk</button>' : '') +
-      '<button class="ok" data-s="close">Đóng</button></div><p class="hint">Bấm <b>Mở</b> để tạm ngưng một khoang, xóa lỗi máy hoặc kết thúc lượt bị kẹt ở khoang đó.</p></div>';
-    ov.classList.remove('hidden');
-    ov.onclick = function (e) {
-      var a = e.target.getAttribute && e.target.getAttribute('data-s'); if (!a) return;
-      if (a === 'close') return closeOv();
-      if (a === 'settings') return openSettings(pin);
-      if (a === 'links') return openLinks(pin, function () { openStation(pin); });
-      if (a === 'bay') return openStaff(pin, parseInt(e.target.getAttribute('data-a'), 10));
-      var r = withBay(0, function () { return K.staff(pin, a, ''); });
-      if (r) { $('serr').textContent = r; return; }
-      if (a === 'exit') return closeOv();
-      setTimeout(function () { poll(); openStation(pin); }, 500);
-    };
-  }
-
-  /** Bảng liên kết (LNK-02): mỗi khoang đang nối với khóa nào, tủ nào, camera nào, và chỗ nào nối sai. */
-  function openLinks(pin, back) {
-    var d = {}; try { d = JSON.parse(K.links(pin) || '{}'); } catch (e) { }
-    var rows = (d.bays || []).map(function (b) {
-      return '<tr><td><b>' + esc(b.name) + '</b></td><td>' + (b.items || []).map(function (i) {
-        return '<div class="link"><span class="tag ' + (i.level === 'ok' ? 'ok' : i.level === 'bad' ? 'bad' : '') + '">' + (i.level === 'ok' ? '✓' : i.level === 'bad' ? '✕' : '!') + ' ' + esc(i.part) + '</span> ' + esc(i.text) + '</div>';
-      }).join('') + '</td></tr>';
-    }).join('');
-    ov.innerHTML = '<div class="sheet"><h2>Liên kết thiết bị theo khoang</h2>' +
-      (d.problems || []).map(function (p) { return '<p class="err">✕ ' + esc(p) + '</p>'; }).join('') +
-      '<div class="scrollx"><table class="bays"><tr><th>Khoang</th><th>Đang nối với</th></tr>' + rows + '</table></div>' +
-      (d.station ? '<p class="hint">' + esc(d.station) + '</p>' : '') +
-      (d.cameraUrl ? '<p class="hint">Trong cài đặt của camera, mục gửi sự kiện qua HTTP, điền địa chỉ: <b>' + esc(d.cameraUrl) + '</b></p>' : '') +
-      '<div class="grid"><button data-s="again">Kiểm tra lại</button><button class="quiet" data-s="back">Quay lại</button></div></div>';
-    ov.classList.remove('hidden');
-    ov.onclick = function (e) {
-      var a = e.target.getAttribute && e.target.getAttribute('data-s');
-      if (a === 'again') openLinks(pin, back); else if (a === 'back') back();
-    };
-  }
-
-  function askPin(cb) {
-    var pin = '';
-    function draw(msg) {
-      ov.innerHTML = '<div class="sheet narrow"><h2>Mã PIN nhân viên</h2><div class="dots">' + '●'.repeat(pin.length) + '</div><div class="err">' + (msg || '') + '</div>' +
-        '<div class="pinpad">' + '123456789'.split('').map(function (d) { return '<button data-k="' + d + '">' + d + '</button>'; }).join('') +
-        '<button data-k="X">Đóng</button><button data-k="0">0</button><button class="ok" data-k="OK">OK</button></div></div>';
-    }
-    ov.classList.remove('hidden'); draw();
-    ov.onclick = function (e) {
-      var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (!k) return;
-      if (k === 'X') return closeOv();
-      if (k === 'OK') { if (K.checkPin(pin)) { var p = pin; closeOv(); cb(p); } else { pin = ''; draw('Sai mã PIN (sai 5 lần sẽ khóa 1 phút)'); } return; }
-      if (pin.length < 8) pin += k; draw();
-    };
-  }
-
-  function openStaff(pin, bayNo) {
-    // Mô hình 2: menu của một khoang. Trạng thái lấy của khoang đó, không phải của khách đang đứng ở màn hình.
-    var shared = !!bayNo, now = shared ? S.view(raw, bayNo) : snap;
-    var info = {}; try { info = JSON.parse(withBay(bayNo, function () { return K.staffInfo(pin); }) || '{}'); } catch (e) { }
-    var m = now.machine || {};
-    var sess = (info.sessions || []).map(function (s) {
-      var cls = s.state === 'COMPLETED' ? 'ok' : (s.state === 'FAULTED' || s.state === 'ABANDONED' ? 'bad' : '');
-      return '<tr><td>' + esc((s.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(s.package) + '</td><td>' + vnd(s.amount) + '</td><td><span class="tag ' + cls + '">' + esc(s.state) + '</span></td><td>' + esc(s.visitId || '') + '</td><td>' + esc((s.washModel === 'SELF_WASH' ? 'Tự rửa. ' : '') + (s.failReason || s.paidMethod || '') + (s.cashInserted ? ' · tiền giấy ' + vnd(s.cashInserted) : '')) + '</td></tr>';
-    }).join('');
-    var web = !!now.webPreview;
-    var sim = now.simulator ? '<h2 class="mt2">Máy giả lập</h2><div class="grid">' + (now.demo ? '<button data-s="sim_anpr">Camera: khách quen 51K-123.45</button><button data-s="sim_anpr_new">Camera: xe chưa đăng ký 30A-999.99</button><button data-s="sim_anpr_unsure">Camera đọc chưa rõ 51K-128.45</button>' : '') + '<button class="bad" data-s="sim_fault">Tạo lỗi máy</button><button class="bad" data-s="sim_estop_on">Bấm dừng khẩn</button><button data-s="sim_estop_off">Nhả dừng khẩn</button><button data-s="sim_nocar_on">Xe không vào</button><button data-s="sim_nocar_off">Xe vào bình thường</button></div>' : '';
-    ov.innerHTML = '<div class="sheet"><h2>' + (shared ? 'Nhân viên · ' + esc(now.bayLabel) : 'Menu nhân viên') + ' <span class="tag">' + (web ? 'bản thử trên web' : 'v' + esc(now.version)) + '</span></h2>' +
-      '<p>Máy rửa: <span class="tag ' + (m.online ? 'ok' : 'bad') + '">' + esc(m.state) + '</span> lỗi ' + (m.errorCode || 0) +
-      (m.function ? ' · Đang bật: <span class="tag">' + esc(m.function) + '</span>' : '') + ' · Driver: ' + esc(info.driver) +
-      ' · Máy chủ: <span class="tag ' + (now.backendOnline ? 'ok' : 'bad') + '">' + (now.backendOnline ? 'kết nối' : 'mất kết nối') + '</span> · Sự kiện chờ gửi: ' + (now.outbox || 0) +
-      ' · Bán hàng: <span class="tag ' + (now.salesOpen ? 'ok' : 'bad') + '">' + (now.salesOpen ? 'đang mở' : esc(now.blockReason || 'đang có lượt')) + '</span></p>' +
-      (m.offlineReason ? '<p class="err">' + esc(m.offlineReason) + '</p>' : '') +
-      '<div class="err" id="serr"></div><div class="grid">' +
-      (info.paused ? '<button class="ok" data-s="resume">Mở bán lại</button>' : '<button class="bad" data-s="pause">Tạm ngưng bán</button>') +
-      (now.session && now.session.washModel === 'SELF_WASH' && (now.session.state === 'WASHING' || now.session.state === 'SELF_READY')
-        ? '<button class="bad" data-s="end_session">Kết thúc lượt tự rửa đang chạy</button>' : '') +
-      '<button data-s="reset">Xóa lỗi máy (reset)</button><button data-s="reload">Tải lại giá/gói</button>' +
-      [1, 2, 3, 4].map(function (n) { return '<button class="quiet" data-s="test" data-a="' + n + '">Chạy thử chương trình ' + n + '</button>'; }).join('') +
-      (shared ? '' : '<button data-s="links">Liên kết thiết bị</button>') +
-      (web || shared ? '' : '<button data-s="settings">Cài đặt kết nối</button><button data-s="restart">Khởi động lại phần mềm</button>' +
-        '<button class="quiet" data-s="exit">Thoát kiosk (vào Android)</button>') +
-      (now.deviceOwner && !shared ? '<button class="quiet" data-s="relock">Khóa lại kiosk</button>' : '') +
-      (shared ? '<button class="quiet" data-s="back">Về danh sách khoang</button>' : '') + '<button class="ok" data-s="close">Đóng</button></div>' + sim +
-      (web ? '<p class="hint">Bản thử trên web không có phần cài đặt kết nối, khởi động lại và thoát kiosk. Các phần đó chỉ có trên thiết bị Android.</p>' : '') +
-      '<h2 class="mt2">Lượt gần đây</h2><div class="scrollx"><table><tr><th>Lúc (UTC)</th><th>Gói</th><th>Tiền</th><th>Kết quả</th><th>Mã lượt</th><th>Ghi chú</th></tr>' + sess + '</table></div>' +
-      '<h2 class="mt2">Nhật ký</h2><pre>' + esc((info.audit || []).join('\n')) + '</pre></div>';
-    ov.classList.remove('hidden');
-    ov.onclick = function (e) {
-      var s = e.target.getAttribute && e.target.getAttribute('data-s'); if (!s) return;
-      if (s === 'close') return closeOv();
-      if (s === 'back') return openStation(pin);
-      if (s === 'settings') return openSettings(pin);
-      if (s === 'links') return openLinks(pin, function () { openStaff(pin, bayNo); });
-      var arg = e.target.getAttribute('data-a') || '';
-      var r = withBay(bayNo, function () { return K.staff(pin, s, arg); });
-      if (r) { $('serr').textContent = r; return; }
-      if (s === 'exit') return closeOv();
-      setTimeout(function () { poll(); openStaff(pin, bayNo); }, 500);
-    };
-  }
-
-  function openSettings(pin) {
-    var s = {}; try { s = JSON.parse(K.getSettings(pin) || '{}'); } catch (e) { }
-    function sel(k, label, options) {
-      return '<div><label>' + label + '</label><select id="f_' + k + '">' + options.map(function (o) {
-        return '<option value="' + o[0] + '"' + (String(s[k] || options[0][0]) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-      }).join('') + '</select></div>';
-    }
-    function inp(k, label, ph) { return '<div><label>' + label + '</label><input id="f_' + k + '" value="' + esc(s[k] || '') + '" placeholder="' + (ph || '') + '" autocomplete="off" autocapitalize="off" spellcheck="false"></div>'; }
-    var BAY_KEYS = ['name', 'deviceToken', 'plcHost', 'plcPort', 'plcUnitId', 'camera'], bayRows = '';
-    for (var b = 1; b <= 8; b++) {
-      var have = (s.bays || [])[b - 1] || {};
-      BAY_KEYS.forEach(function (k) { s['b' + b + '_' + k] = have[k]; });
-      bayRows += '<div class="bayrow" id="bayrow' + b + '"><h3>Khoang ' + b + '</h3><div class="two">' + inp('b' + b + '_name', 'Tên khoang', 'Khoang ' + b) + inp('b' + b + '_deviceToken', 'Khóa thiết bị (wcd_...)', 'wcd_...') + '</div>' +
-        '<div class="three">' + inp('b' + b + '_plcHost', 'IP của PLC / module I-O', '192.168.1.1' + b) + inp('b' + b + '_plcPort', 'Cổng', '502') + inp('b' + b + '_plcUnitId', 'Unit ID', '1') + '</div>' + inp('b' + b + '_camera', 'IP của camera biển số (để trống nếu không có)', '192.168.1.6' + b) + '</div>';
-    }
-    ov.innerHTML = '<div class="sheet"><h2>Cài đặt kiosk</h2>' +
-      '<h3>Màn hình này phục vụ mấy khoang?</h3>' + sel('screenMode', 'Mô hình', [s.screenMode === 'shared' ? ['shared', 'Mô hình 2: màn hình dùng chung cho nhiều khoang'] : ['single', 'Mô hình 1: màn hình riêng của một khoang']]) + '<p class="hint">Mô hình theo file đã cài. Muốn đổi mô hình thì cài file APK của mô hình kia.</p>' +
-      '<div class="two"><div class="m1">' + inp('bayNo', 'Số khoang ghi trên màn hình (để trống nếu trạm có một khoang)', '1') + '</div>' +
-      '<div class="m2">' + sel('bayCount', 'Số khoang', ['2', '3', '4', '5', '6', '7', '8'].map(function (n) { return [n, n + ' khoang']; })) + '</div>' +
-      sel('bayButtons', 'Nút Bắt đầu, Tạm dừng tại khoang', [['0', 'Không có, khách bấm trên màn hình'], ['1', 'Có, nối vào PLC (30012, 30013)']]) + '</div>' +
-      '<h3>1. Máy chủ WashConnect</h3>' + inp('backendUrl', 'Địa chỉ máy chủ (gõ demo để chạy thử không cần máy chủ)', 'https://...') + '<div class="m1">' + inp('deviceToken', 'Khóa thiết bị (wcd_...)', 'wcd_...') + '</div>' +
-      '<h3>2. Máy rửa</h3><label>Cách nối với máy rửa</label><select id="f_driver">' +
-      [['simulator', 'Máy giả lập (chạy thử, chưa nối máy thật)'], ['washconnect', 'Lấy theo cấu hình trạm trên WashConnect (chưa có thì chưa bán)'], ['modbus-tcp', 'PLC qua Modbus TCP (bảng thanh ghi Washconnect)'], ['modbus-io', 'Module relay/I-O Modbus TCP (máy chỉ có nút bấm)']].map(function (o) { return '<option value="' + o[0] + '"' + (s.driver === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
-      '<div class="m1"><div class="two">' + inp('plcHost', 'Địa chỉ IP của PLC / module I-O', '192.168.1.10') + inp('plcPort', 'Cổng', '502') + '</div>' + inp('plcUnitId', 'Unit ID', '1') + '</div>' +
-      '<div class="m2"><p class="hint">Mỗi khoang là một thiết bị riêng trên WashConnect (một khóa) và một tủ điều khiển riêng (một IP). Các ô còn lại bên dưới dùng chung cho mọi khoang.</p>' + bayRows + '</div>' +
-      inp('ioProgramCoils', 'Module I-O: chương trình:relay', '1:0,2:1,3:2,4:3') +
-      '<div class="two">' + inp('ioInRunning', 'Module I-O: ngõ vào "máy đang chạy"', '0') + inp('ioInFault', 'Ngõ vào "máy lỗi"', '1') + '</div>' +
-      '<div class="two">' + inp('ioInPosition', 'Ngõ vào "xe đúng vị trí" (-1 = không có)', '-1') + inp('ioInEstop', 'Ngõ vào "dừng khẩn" (-1 = không có)', '-1') + '</div>' +
-      '<div class="two">' + inp('ioStopCoil', 'Relay "dừng" (-1 = không có)', '-1') + inp('ioResetCoil', 'Relay "reset lỗi" (-1 = không có)', '-1') + '</div>' +
-      '<h3>3. Tự rửa và tiền mặt (bỏ qua nếu trạm không có)</h3>' +
-      '<div class="two">' + inp('ioFunctionCoils', 'Module I-O, tự rửa: chức năng:relay', 'WATER:4,FOAM:5') + '<div class="m1">' + sel('cashAcceptor', 'Máy nhận tiền giấy', [['0', 'Không có'], ['1', 'Có, nối vào PLC hoặc module I-O']]) + '</div></div>' +
-      '<p class="hint m2">Màn hình dùng chung chưa nhận tiền giấy bằng máy. Khách trả bằng mã QR, ví, hoặc đưa tiền cho nhân viên.</p>' +
-      '<div class="m1"><div class="two">' + inp('cashPulseValue', 'Mỗi xung của máy nhận tiền = bao nhiêu đồng', '10000') + inp('ioCashEnableCoil', 'Module I-O: relay cho phép nhận tiền (-1 = không có)', '-1') + '</div>' +
-      '<div class="two">' + inp('ioCashCounterReg', 'Module I-O: thanh ghi đếm xung tiền (-1 = không có)', '-1') + sel('ioCashCounterHolding', 'Module I-O: loại thanh ghi đếm', [['0', 'Input register (3xxxx)'], ['1', 'Holding register (4xxxx)']]) + '</div></div>' +
-      '<h3>4. Camera đọc biển số (bỏ qua nếu trạm không có)</h3>' +
-      '<div class="two"><div class="m1">' + inp('cameraHost', 'IP của camera ở khoang này', '192.168.1.64') + '</div><div class="m2">' + inp('cameraEntrance', 'IP của camera ở lối vào chung, nếu có', '192.168.1.60') + '</div>' + inp('cameraPort', 'Cổng nhận biển số trên màn hình này', '8099') + '</div>' +
-      '<p class="hint">Dùng loại camera tự đọc được biển số (ANPR). Camera của từng khoang khai báo ở mục 2. Lưu xong, mở menu nhân viên, mục <b>Liên kết thiết bị</b> để lấy địa chỉ điền vào camera và xem đã nối đúng chưa.</p>' +
-      '<h3>5. Mã PIN nhân viên</h3><label>' + (s.configured ? 'Mã PIN mới (để trống nếu không đổi)' : 'Đặt mã PIN (4–8 chữ số), dùng để mở menu nhân viên') + '</label><input id="f_pin" inputmode="numeric" type="password" autocomplete="off">' +
-      '<div class="err" id="ferr"></div><div class="grid"><button class="ok" data-s="save">Lưu và khởi động</button><button class="quiet" data-s="close">Đóng</button></div></div>';
-    ov.classList.remove('hidden');
-    // Chỉ hiện các ô của mô hình đang chọn, và đúng số khoang.
-    function layout() {
-      var shared = $('f_screenMode').value === 'shared', n = parseInt($('f_bayCount').value, 10), i;
-      ov.firstChild.className = 'sheet ' + (shared ? 'mode-shared' : 'mode-single');
-      for (i = 1; i <= 8; i++) $('bayrow' + i).className = i <= n ? 'bayrow' : 'bayrow hidden';
-    }
-    $('f_screenMode').onchange = layout; $('f_bayCount').onchange = layout; layout();
-    // Ô do WashConnect đặt: hiện giá trị đang dùng, không sửa ở đây (STC-04).
-    (s.managed || []).forEach(function (k) {
-      var f = $('f_' + k);
-      if (!f) return;
-      f.disabled = true;
-      f.title = 'WashConnect đang đặt mục này';
-      if (f.previousSibling && f.previousSibling.tagName === 'LABEL') f.previousSibling.textContent += ' · WashConnect đặt';
-    });
-    ov.onclick = function (e) {
-      var a = e.target.getAttribute && e.target.getAttribute('data-s'); if (!a) return;
-      if (a === 'close') return closeOv();
-      var out = {};
-      ['backendUrl', 'deviceToken', 'driver', 'plcHost', 'plcPort', 'plcUnitId', 'ioProgramCoils', 'ioInRunning', 'ioInFault', 'ioInPosition', 'ioInEstop', 'ioStopCoil', 'ioResetCoil',
-        'ioFunctionCoils', 'cashAcceptor', 'cashPulseValue', 'ioCashCounterReg', 'ioCashCounterHolding', 'ioCashEnableCoil', 'screenMode', 'bayNo', 'bayCount', 'bayButtons', 'cameraHost', 'cameraEntrance', 'cameraPort'].forEach(function (k) { out[k] = $('f_' + k).value; });
-      out.bays = [];
-      for (var i = 1; i <= parseInt(out.bayCount, 10); i++) {
-        var row = {}, n = i;
-        BAY_KEYS.forEach(function (k) { row[k] = $('f_b' + n + '_' + k).value; });
-        out.bays.push(row);
-      }
-      var r = K.saveSettings(pin, JSON.stringify(out), $('f_pin').value);
-      if (r) { $('ferr').textContent = r; return; }
-      closeOv(); toast('Đã lưu. Đang khởi động…'); setTimeout(poll, 800);
-    };
-  }
+  // Mã PIN, bảng quản trị và cài đặt nằm trong admin.js.
+  var admin = window.Admin({ K: K, S: S, A: A, ov: ov, $: $, esc: esc, vnd: vnd, mmss: mmss, fmtPlate: fmtPlate, withBay: withBay, poll: function () { poll(); }, toast: toast, patch: patch,
+    closeOv: closeOv, BAY_TEXT: BAY_TEXT, BLOCK: BLOCK, snap: function () { return snap; }, raw: function () { return raw; } });
+  function openMenu() { if (snap.setup) admin.setup(); else admin.open(); }
+  $('staffBtn').addEventListener('click', openMenu);
+  ['touchstart', 'mousedown', 'input'].forEach(function (ev) { ov.addEventListener(ev, admin.touch); });
 
   // Cho bản thử trên web mở menu nhân viên bằng nút bấm (vẫn hỏi PIN như trên thiết bị).
-  window.KioskUI = { openStaff: openMenu, refresh: function () { poll(); } };
+  window.KioskUI = { openStaff: openMenu, refresh: function () { poll(); admin.tick(); } };
 
   // Cập nhật 2 lần mỗi giây; lúc khách đang tự rửa thì 4 lần mỗi giây để đồng hồ đếm ngược chạy đều.
   (function loop() {
     poll();
+    admin.tick();
     var s = snap.session;
     setTimeout(loop, s && s.state === 'WASHING' && s.washModel === 'SELF_WASH' ? 250 : 500);
   })();

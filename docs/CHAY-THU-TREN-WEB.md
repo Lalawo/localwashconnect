@@ -82,7 +82,7 @@ Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc 
 | Xóa lỗi máy | Việc nhân viên làm sau khi xử lý xong sự cố |
 | Cả Tự rửa và Rửa tự động / Chỉ Tự rửa / Chỉ Rửa tự động | Trạm chỉ bán một hình thức thì kiosk bỏ qua bước chọn hình thức |
 | Chỉ ô tô / Xe máy và ô tô / Xe máy, ô tô, xe tải và xe khách | Trạm rửa nhiều loại xe thì kiosk hỏi "Xe của quý khách là loại nào?" và chỉ hiện gói, giá của loại xe đó. Bản thử: xe máy chỉ có tự rửa, giá 15.000 đ và 25.000 đ; xe tải, xe khách giá gấp đôi ô tô |
-| Mở menu nhân viên | Menu nhân viên như trên thiết bị, mã PIN của bản thử là `1234`. Đang có lượt tự rửa thì có nút **Kết thúc lượt tự rửa đang chạy** |
+| Mở bảng quản trị (PIN 1234) | Bảng quản trị như trên thiết bị, với số liệu mẫu. Thêm `?quantri=1` vào địa chỉ thì bảng mở sẵn |
 
 ## Cách 1: chạy trên Vibe Hosting (Nhân Hòa)
 
@@ -141,7 +141,7 @@ biến `PORT`, nếu không có thì dùng `3000`.
 
 ## Cho người làm kỹ thuật
 
-- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `station.js`, `art.js`, `qrcode.js` và phông chữ `.woff2` (lấy từ
+- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `station.js`, `art.js`, `admin.js`, `qrcode.js` và phông chữ `.woff2` (lấy từ
   `android/app/src/main/assets/ui`) và `sim.js`. Có `/healthz`.
 - `web-preview/sim.js`: bộ giả lập đóng vai `window.Kiosk` (trong ứng dụng thật là `KioskBridge.java`). Không nằm trong APK.
 - `npm test`: kiểm thử bộ giả lập và máy chủ web. `npm run export-web`: xuất bản file tĩnh ra `web-preview/dist`.

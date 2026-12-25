@@ -57,7 +57,7 @@ Mô hình 2 dùng thế nào:
 
 - Khách chọn gói, chọn khoang (màn hình gợi ý sẵn), trả tiền, rồi chạy xe vào đúng số khoang.
 - Đang trả tiền mà có người chờ: bấm **Nhường màn hình cho người sau**. Mở lại lượt: chạm số khoang, nhập 3 số cuối biển số hoặc mã lượt.
-- Nhân viên: giữ góc trên bên trái 3 giây, nhập PIN, thấy mọi khoang. Bấm **Mở** để xử lý từng khoang.
+- Người quản trị: bấm **Quản trị** ở chân màn hình, nhập PIN, mục **Tổng quan** thấy mọi khoang. Chạm một khoang để xử lý khoang đó.
 - Chưa dùng được máy nhận tiền giấy. Khách trả mã QR, ví, hoặc đưa tiền cho nhân viên.
 - Nên lắp nút **Bắt đầu** và **Tạm dừng** tại từng khoang tự rửa, để khách không phải quay lại màn hình. Lắp rồi thì chọn **Có** ở ô
   "Nút Bắt đầu, Tạm dừng tại khoang".
@@ -71,9 +71,9 @@ Mô hình 2 dùng thế nào:
    Muốn nhận **tiền mặt**: bật tiền mặt cho trạm, chọn nhân viên thu hay máy nhận tiền giấy (hoặc cả hai).
 3. **Quy trình rửa** (các công đoạn, số giây từng công đoạn, chức năng thiết bị của từng công đoạn) và **gói** cấu hình trên WashConnect.
    Kiosk tự tải về, không cần sửa gì trên kiosk. Đổi cấu hình thì lượt sau áp dụng, lượt đang rửa vẫn chạy theo cấu hình cũ.
-4. Trên kiosk: **giữ ngón tay ở góc trên bên trái màn hình 3 giây**, nhập PIN, chọn **Cài đặt kết nối**.
+4. Trên kiosk: bấm **Quản trị** ở chân màn hình (hoặc giữ góc trên bên trái 3 giây), nhập PIN, chọn **Cài đặt**.
 5. Điền **Địa chỉ máy chủ** (bắt đầu bằng `https://`) và **Khóa thiết bị**. Bấm **Lưu và khởi động**.
-6. Kiểm tra: mở lại menu nhân viên, dòng "Máy chủ" phải hiện **kết nối**. Gói, giá và các công đoạn trên màn hình là của trạm bạn.
+6. Kiểm tra: mở bảng quản trị, mục **Tổng quan**, ô "Máy chủ WashConnect" phải hiện **Đang kết nối**. Gói, giá và các công đoạn trên màn hình là của trạm bạn.
 
 ## Bước 4b. Để WashConnect đặt cấu hình trạm
 
@@ -83,7 +83,7 @@ trên WashConnect, đổi lúc nào kiosk tự nhận lúc đó, không phải t
 1. Trên kiosk, ở ô **Cách nối với máy rửa**, chọn **Lấy theo cấu hình trạm trên WashConnect**. Khi chưa nhận được cấu hình thì khoang chưa bán.
 2. Trên WashConnect, đặt `kiosk.station` trong cấu hình của từng thiết bị: `driver`, `plcHost`, `plcPort`, `camera`...
    (Danh sách đầy đủ ở [specs/03-hop-dong-api.md](../specs/03-hop-dong-api.md).) Hiện WashConnect mới nhận qua API, chưa có ô để điền trên trang quản trị.
-3. Khoảng 30 giây sau kiosk tự đổi, nếu đang có khách thì đợi xong lượt. Mở menu nhân viên, **Liên kết thiết bị** để xem đã đúng chưa.
+3. Khoảng 30 giây sau kiosk tự đổi, nếu đang có khách thì đợi xong lượt. Mở bảng quản trị, mục **Liên kết** để xem đã đúng chưa.
 
 Mục nào WashConnect đặt thì ô đó trong Cài đặt bị khóa. Mục nào không đặt thì vẫn gõ tại máy như Bước 5. Cấu hình sai thì kiosk giữ
 cấu hình đang chạy và báo lý do ở bảng Liên kết thiết bị.
@@ -97,16 +97,16 @@ Máy rửa cần cho kiosk biết tối thiểu: **máy sẵn sàng, đang rửa
 Sau khi kỹ thuật viên cho bạn địa chỉ IP:
 
 1. Cắm Android box và tủ điều khiển máy rửa vào cùng một bộ chia mạng (switch/router).
-2. Menu nhân viên, **Cài đặt kết nối**, mục "Cách nối với máy rửa":
+2. Bảng quản trị, **Cài đặt**, mục nối với máy rửa:
    - Máy có PLC hỗ trợ Modbus: chọn **PLC qua Modbus TCP**, điền IP và cổng (thường là 502).
    - Máy chỉ có nút bấm: chọn **Module relay/I-O**, điền IP của module và số relay của từng chương trình. Nên điền cả ngõ vào
      **"xe đúng vị trí"**: có ngõ này kiosk mới biết lúc xe ra khỏi khu rửa (xem Cách 2 trong bảng thanh ghi).
-3. Lưu. Trong menu nhân viên, dòng "Máy rửa" phải hiện **ready**.
-4. Bấm **Chạy thử chương trình 1** khi không có xe để xem máy có chạy đúng không.
+3. Lưu. Trong bảng quản trị, máy rửa phải hiện **Sẵn sàng**.
+4. Ở mục **Khoang rửa** (Mô hình 1 là **Máy rửa**), phần **Chạy thử máy**, bấm số 1 khi không có xe để xem máy có chạy đúng không.
 
 ### Khoang tự rửa và máy nhận tiền giấy (bỏ qua nếu trạm không có)
 
-Điền ở mục **3. Tự rửa và tiền mặt** trong Cài đặt kết nối:
+Điền ở phần tự rửa và tiền mặt trong mục **Cài đặt** của bảng quản trị:
 
 | Ô cài đặt | Điền gì |
 | --- | --- |
@@ -152,10 +152,10 @@ Khách vẫn phải chọn gói và trả tiền. Khoang tự rửa thì khách 
 Cài camera:
 
 1. Lắp camera cùng mạng nội bộ với màn hình và đặt IP cố định cho cả hai. Mỗi khoang một camera nhìn vào đầu xe. Mô hình 2 cũng dùng được một camera ở lối vào chung.
-2. Trên màn hình: menu nhân viên, **Cài đặt**, điền IP camera của từng khoang (hoặc camera lối vào chung), rồi lưu.
-3. Mở menu nhân viên, **Liên kết thiết bị**, ghi lại địa chỉ hiện ở cuối bảng, ví dụ `http://192.168.1.50:8099/`.
+2. Trên màn hình: bảng quản trị, **Cài đặt**, điền IP camera của từng khoang (hoặc camera lối vào chung), rồi lưu.
+3. Mở bảng quản trị, mục **Liên kết**, ghi lại địa chỉ hiện ở cuối bảng, ví dụ `http://192.168.1.50:8099/`.
 4. Trên trang cài đặt của camera, điền địa chỉ đó. Hikvision: mục HTTP Listening (hoặc Alarm Server). Dahua: mục ITSAPI (hoặc Platform Server), điền IP và cổng. Tên mục có thể khác theo đời camera.
-5. Cho một xe đỗ trước camera. Màn hình tự chuyển bước, và bảng **Liên kết thiết bị** ghi biển số vừa đọc ở đúng khoang đó.
+5. Cho một xe đỗ trước camera. Màn hình tự chuyển bước, và mục **Liên kết** ghi biển số vừa đọc ở đúng khoang đó.
 6. Thử ít nhất 50 xe, cả ban ngày, ban đêm và lúc trời mưa, ghi lại bao nhiêu xe đọc đúng, trước khi mở cho khách.
 
 ### Kiểm tra liên kết từng khoang
@@ -175,8 +175,8 @@ mục `kiosk`). Chưa cài gì thì WashConnect dùng **bắt buộc điền**.
 
 Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách. WashConnect bản cũ chưa có phần này thì kiosk không hỏi.
 
-Thử khi chưa có camera: ở chế độ thử (Địa chỉ máy chủ = `demo`), vào menu nhân viên, bấm **Camera: khách quen 51K-123.45**,
-**Camera: xe chưa đăng ký 30A-999.99** hoặc **Camera đọc chưa rõ 51K-128.45**, rồi đóng menu để xem kiosk tự chuyển bước.
+Thử khi chưa có camera: ở chế độ thử (Địa chỉ máy chủ = `demo`), vào bảng quản trị, mục **Khoang rửa**, phần **Máy giả lập**, bấm **Camera: khách quen**,
+**Camera: xe mới** hoặc **Camera đọc chưa rõ**, rồi bấm **Về màn hình khách** để xem kiosk tự chuyển bước.
 
 ## Bước 5c. Trạm rửa nhiều loại xe (không bắt buộc)
 
@@ -206,19 +206,20 @@ Từ đó bật máy lên là vào thẳng kiosk.
 
    Màn hình cài bản Mô hình 2 thì thay `mohinh1` bằng `mohinh2`.
 
-4. Mở lại ứng dụng. Từ giờ muốn ra Android phải vào menu nhân viên, bấm **Thoát kiosk**.
+4. Mở lại ứng dụng. Từ giờ muốn ra Android phải vào bảng quản trị, mục **Cài đặt**, bấm **Thoát**.
 
 ## Dùng hằng ngày
 
 | Việc | Cách làm |
 | --- | --- |
-| Mở menu nhân viên | Giữ góc trên bên trái 3 giây, nhập PIN |
-| Tạm ngưng bán / mở lại | Menu nhân viên, **Tạm ngưng bán** / **Mở bán lại** |
-| Máy báo lỗi, đã xử lý xong | Menu nhân viên, **Xóa lỗi máy (reset)** |
-| Vừa đổi giá trên WashConnect | Tự cập nhật trong 5 phút, hoặc bấm **Tải lại giá/gói** |
-| Xem các lượt gần đây | Menu nhân viên, bảng "Lượt gần đây" |
+| Mở bảng quản trị | Bấm **Quản trị** ở chân màn hình, nhập PIN. Không chạm gì 5 phút thì bảng tự đóng |
+| Xem trạm hôm nay | Mục **Tổng quan**: việc cần xử lý, từng khoang, số lượt, tiền khách trả. Số liệu tính từ các lượt trên màn hình này, đối soát vẫn làm trên WashConnect |
+| Tạm ngưng bán / mở lại | Mục **Khoang rửa**, **Tạm ngưng bán** / **Mở bán lại**. Mô hình 2 có thêm **Tạm ngưng cả trạm** ở Tổng quan |
+| Máy báo lỗi, đã xử lý xong | Mục **Khoang rửa**, **Xóa lỗi máy** |
+| Vừa đổi giá trên WashConnect | Tự cập nhật trong 5 phút, hoặc bấm **Tải lại giá** ở mục **Khoang rửa** |
+| Xem các lượt gần đây | Mục **Lượt rửa**, lọc theo hôm nay hoặc các lượt đã trả tiền mà chưa rửa xong |
 | Khách trả tiền mặt cho nhân viên | Khách đọc mã lượt trên màn hình (dạng `WC1234`). Nhân viên nhận tiền rồi xác nhận đã thu cho mã lượt đó trên WashConnect. Màn hình kiosk tự chuyển sang bước rửa |
-| Lượt tự rửa bị kẹt (khách bỏ đi giữa chừng) | Menu nhân viên, **Kết thúc lượt tự rửa đang chạy**. Kiosk tắt hết thiết bị và đóng lượt |
+| Lượt tự rửa bị kẹt (khách bỏ đi giữa chừng) | Mục **Khoang rửa**, **Kết thúc lượt**. Kiosk tắt hết thiết bị và đóng lượt |
 | Khách tự rửa cần thêm giờ | Trên WashConnect, gia hạn công đoạn đang chạy. Đồng hồ trên kiosk dài thêm trong vài giây |
 | Cập nhật phần mềm | Tải file APK mới ở trang Releases, cài đè lên (giữ nguyên cài đặt) |
 
@@ -230,9 +231,9 @@ Từ đó bật máy lên là vào thẳng kiosk.
 | Máy đang gặp sự cố | Máy rửa báo lỗi | Xử lý lỗi tại máy, rồi bấm Xóa lỗi máy |
 | Máy đang dừng khẩn cấp | Có người bấm nút đỏ | Kiểm tra an toàn, nhả nút đỏ, rồi Xóa lỗi máy |
 | Tạm ngưng nhận thanh toán | Mất Internet, không xác nhận được tiền | Kiểm tra Wi-Fi/4G. Kiosk tự bán lại khi có mạng |
-| Tạm ngưng phục vụ | Nhân viên hoặc quản trị đã tạm ngưng | Mở bán lại ở menu nhân viên hoặc trên WashConnect |
+| Tạm ngưng phục vụ | Nhân viên hoặc quản trị đã tạm ngưng | Mở bán lại ở bảng quản trị hoặc trên WashConnect |
 | Xe phía trước đang ra khỏi khu rửa | Rửa tự động: máy đã rửa xong nhưng xe chưa rời khoang (máy còn báo HOÀN TẤT) | Mời xe ra. Kiosk tự bán lại khi máy báo sẵn sàng. Xe đã ra mà vẫn báo vậy thì kiểm tra cảm biến xe của máy |
-| Trạm chưa có gói rửa nào dùng được với thiết bị này | Gói trên WashConnect cần chức năng chưa nối vào kiosk (ví dụ tự rửa mà chưa khai báo relay nước) | Kiểm tra mục 3 trong Cài đặt kết nối, hoặc quy trình của gói trên WashConnect |
+| Trạm chưa có gói rửa nào dùng được với thiết bị này | Gói trên WashConnect cần chức năng chưa nối vào kiosk (ví dụ tự rửa mà chưa khai báo relay nước) | Kiểm tra mục 3 trong Cài đặt, hoặc quy trình của gói trên WashConnect |
 
 ## Khi khách đã trả tiền mà không rửa được
 

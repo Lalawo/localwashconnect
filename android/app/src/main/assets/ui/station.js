@@ -140,6 +140,6 @@
     return c.length === 3 && ((p.length >= 3 && p.slice(-3) === c) || (v.length >= 3 && v.slice(-3) === c));
   }
 
-  var api = { view: view, find: find, choices: choices, soonest: soonest, codeOk: codeOk, status: status };
+  var api = { view: view, find: find, choices: choices, soonest: soonest, codeOk: codeOk, status: status, summary: summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Station = api;
 })(typeof window !== 'undefined' ? window : null);

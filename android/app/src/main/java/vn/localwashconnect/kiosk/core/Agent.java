@@ -444,7 +444,7 @@ public final class Agent {
         post(this::fetchAnpr);
         return true;
     }
-    public List<JSONObject> recentSessions() { return store.recentSessions(30); }
+    public List<JSONObject> recentSessions() { return store.recentSessions(300); }
 
     // =====================================================================
     // Cấu hình: gói, quy trình, công đoạn (tất cả lấy từ WashConnect)

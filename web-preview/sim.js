@@ -196,6 +196,14 @@
     return wf.stages.slice(a, b);
   }
 
+  /** Cài đặt mẫu cho trang Cài đặt của bảng quản trị: chỉ để xem, không lưu. */
+  function sampleSettings(mode, no, count) {
+    var rows = [];
+    for (var i = 1; i <= (count || 0); i++) rows.push({ name: 'Khoang ' + i, deviceToken: 'wcd_mau_' + i, plcHost: '192.168.1.1' + i, plcPort: '502', plcUnitId: '1', camera: '192.168.1.6' + i });
+    return { configured: true, screenMode: mode, bayNo: no || '', bayCount: String(count || 2), bayButtons: '0', backendUrl: 'https://washconnect.example', deviceToken: 'wcd_mau', driver: 'modbus-tcp',
+      plcHost: '192.168.1.11', plcPort: '502', plcUnitId: '1', cashAcceptor: '0', cashPulseValue: '10000', cameraHost: '192.168.1.61', cameraPort: '8099', bays: rows, managed: [] };
+  }
+
   function newServer() { return { seq: 1000, owners: { '51K12345': 'NGUYEN VAN AN' }, vehicleOf: { '51K12345': 'car' } }; }
 
   function createSim(opts) {
@@ -340,7 +348,7 @@
         visitId: s.visitId || '', failReason: failReason || '', paidMethod: s.paidDone ? s.method : '',
         washModel: s.washModel, cashInserted: s.cashInserted || 0
       });
-      if (history.length > 20) history.pop();
+      if (history.length > 300) history.pop();
     }
     /** Kế hoạch gửi cho máy rửa tự động: tên và số giây từng công đoạn lấy từ quy trình. Tùy chọn của gói do máy làm thêm. */
     function planFor(p, codes) {
@@ -684,8 +692,8 @@
         if (++pinFails >= 5) { pinFails = 0; pinLockedUntil = now() + 60000; log('Nhập sai PIN 5 lần, khóa 1 phút'); }
         return false;
       },
-      getSettings: function () { return '{}'; },
-      saveSettings: function () { return 'Bản thử trên web không có phần cài đặt.'; },
+      getSettings: function () { return JSON.stringify(sampleSettings('single', opts.singleNo)); },
+      saveSettings: function () { return 'Bản thử trên web không lưu cài đặt. Trên thiết bị Android, bấm Lưu là máy chạy theo cài đặt mới.'; },
       staffInfo: function (pin) {
         if (!pinOk(pin)) return '{}';
         return JSON.stringify({ driver: 'Máy giả lập trên web', paused: paused, sessions: history, audit: audit });
@@ -737,6 +745,16 @@
         lastRead = detected.displayPlate;
         log('GIẢ LẬP: camera đọc được biển số ' + detected.displayPlate + (name ? ' (khách quen)' : ' (chưa đăng ký)') + (unsure ? ', chưa chắc chắn' : ''));
         return '';
+      },
+      /** Vài lượt mẫu từ đầu ngày để bảng quản trị của bản thử có số liệu. Chỉ trang web gọi, kiểm thử thì không. */
+      seedHistory: function () {
+        var t = now(), day = new Date(t); day.setHours(0, 0, 0, 0);
+        var from = Math.max(day.getTime(), t - 9 * 3600000), off = PACKAGES.filter(function (p) { return modelsOn.indexOf(wfOf(p).washModel) >= 0; }), n = 9 + (opts.bayNo || 2) % 4;
+        for (var i = 0; i < n; i++) {
+          var p = off[(i * 3 + (opts.bayNo || 0)) % off.length], late = i === 4, bad = i === n - 3 && (opts.bayNo || 3) === 3;
+          history.unshift({ at: new Date(from + (t - from) * (i + 0.3 + (i * 7 % 5) / 8) / (n + 1)).toISOString(), 'package': p.name, amount: p.price, state: late ? 'EXPIRED' : bad ? 'FAULTED' : 'COMPLETED',
+            visitId: 900 + (opts.bayNo || 0) * 20 + i, failReason: late ? 'payment_timeout' : bad ? 'machine_error' : '', paidMethod: late ? '' : ['vietqr', 'vietqr', 'momo', 'cash'][i % 4], washModel: wfOf(p).washModel, cashInserted: 0 });
+        }
       },
       detectKnown: function () { return test.detectPlate('known'); },
       detectNew: function () { return test.detectPlate('new'); },
@@ -929,7 +947,7 @@
         return 'Chức năng này chỉ có trên thiết bị Android.';
       },
       staffInfo: function (pin) { return cur ? sim(cur).bridge.staffInfo(pin) : '{}'; },
-      getSettings: function () { return '{}'; },
+      getSettings: function () { return JSON.stringify(sampleSettings('shared', '', count)); },
       saveSettings: sims[0].bridge.saveSettings
     };
     // Mọi lệnh của khách đi tới đúng khoang đang chọn; chưa chọn khoang thì không làm gì.
@@ -958,6 +976,7 @@
   var sim = many ? null : createSim({ singleNo: qn ? qn[1] : '' });
   root.Kiosk = many ? station.bridge : sim.bridge;
   var doc = root.document;
+  (many ? station.bays : [sim]).forEach(function (x) { x.test.seedHistory(); });
   if (/[?&]xe=mc\b/.test(query)) (many ? station.bays : [sim]).forEach(function (x) { x.test.setVehicleTypes(['motorcycle', 'car']); });
 
   // Trang quét biển số (web-preview/scan) nhúng màn hình này và gửi biển số vừa quét sang (SCAN-04). Chỉ nhận từ trang đang nhúng nó.
@@ -1036,7 +1055,7 @@
         '<h3>Trạm bán hình thức nào</h3><div class="grid">' + modelBtn('both', 'Cả Tự rửa và Rửa tự động') + modelBtn('self', 'Chỉ Tự rửa') + modelBtn('auto', 'Chỉ Rửa tự động') + '</div>' +
         '<h3>Trạm rửa loại xe nào</h3><div class="grid">' + vehBtn('car', 'Chỉ ô tô') + vehBtn('mc', 'Xe máy và ô tô (xe máy chỉ tự rửa)') + vehBtn('all', 'Xe máy, ô tô, xe tải và xe khách') + '</div>' +
         '<h3>Nhân viên</h3><div class="grid">' +
-        '<button class="quiet" data-t="staff">Mở menu nhân viên (PIN ' + STAFF_PIN + ')</button>' +
+        '<button class="quiet" data-t="staff">Mở bảng quản trị (PIN ' + STAFF_PIN + ')</button>' +
         '<button class="quiet" data-t="model2">Sang Mô hình 2 (một màn hình, 4 khoang)</button>' +
         '<button class="ok" data-t="close">Đóng</button></div>' +
         '<p class="hint">Đường đi bình thường: bấm một nút ở phần Camera như khi xe chạy vào. Khách quen được chào "Xin kính chào quý khách", xe chưa đăng ký thì đăng ký. ' +
@@ -1090,7 +1109,7 @@
         b('fault', 'Máy báo lỗi', 'bad') + b('reset', 'Xóa lỗi máy', 'quiet') + '</div>' +
         '<h3>Cả trạm</h3><div class="grid">' + b('known', 'Camera: khách quen 51K-123.45') + b('new', 'Camera: xe chưa đăng ký 30A-999.99') +
         b('fill', 'Cho mọi khoang đều có xe', 'quiet') + b('buttons', (buttons ? '✓ ' : '') + 'Khoang có nút bấm riêng', buttons ? 'ok' : 'quiet') +
-        b('staff', 'Mở menu nhân viên (PIN ' + STAFF_PIN + ')', 'quiet') + b('model1', 'Sang Mô hình 1 (màn hình riêng từng khoang)', 'quiet') + b('close', 'Đóng', 'ok') + '</div></div>';
+        b('staff', 'Mở bảng quản trị (PIN ' + STAFF_PIN + ')', 'quiet') + b('model1', 'Sang Mô hình 1 (màn hình riêng từng khoang)', 'quiet') + b('close', 'Đóng', 'ok') + '</div></div>';
     }
     function close() { panel.classList.add('hidden'); panel.innerHTML = ''; }
     function fill() {
@@ -1116,6 +1135,12 @@
       msg = r; draw();
     });
   }
-  var go = many ? bootStation : boot;
+  /** ?quantri=1: mở thẳng bảng quản trị của bản thử, tự nhập PIN mẫu. Không có trong ứng dụng Android. */
+  function openAdmin() {
+    if (!/[?&]quantri=1\b/.test(query) || !root.KioskUI) return;
+    root.KioskUI.openStaff();
+    STAFF_PIN.split('').concat('OK').forEach(function (k) { var b = doc.querySelector('#overlay [data-k="' + k + '"]'); if (b) b.click(); });
+  }
+  var go = function () { (many ? bootStation : boot)(); openAdmin(); };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', go); else go();
 })(typeof window !== 'undefined' ? window : null);
