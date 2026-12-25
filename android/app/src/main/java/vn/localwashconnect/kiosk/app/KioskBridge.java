@@ -12,7 +12,7 @@ import vn.localwashconnect.kiosk.core.Agent;
 import vn.localwashconnect.kiosk.core.BayGroup;
 import vn.localwashconnect.kiosk.core.J;
 import vn.localwashconnect.kiosk.core.PlcSimulator;
-import vn.localwashconnect.kiosk.core.StationLinks;
+import vn.localwashconnect.kiosk.core.StationConfig;
 
 /** Cầu nối giữa giao diện (JavaScript) và Agent. Mọi chức năng nhân viên đều kiểm tra PIN ở đây. */
 public final class KioskBridge {
@@ -77,7 +77,7 @@ public final class KioskBridge {
         if (s == null) s = new JSONObject();
         J.put(s, "simulator", app.simulator() != null);
         J.put(s, "deviceOwner", activity.isDeviceOwner());
-        J.put(s, "bayNo", app.prefs().getString("bayNo", ""));
+        J.put(s, "bayNo", app.settingsJson().optString("bayNo"));
         J.put(s, "bayButtons", app.bayButtons());
         return s.toString();
     }
@@ -174,41 +174,18 @@ public final class KioskBridge {
         if (s == null) return "Dữ liệu không hợp lệ";
         if (!app.isConfigured() && (newPin == null || !newPin.matches("[0-9]{4,8}"))) return "Mã PIN phải gồm 4–8 chữ số";
         if (newPin != null && !newPin.isEmpty() && !newPin.matches("[0-9]{4,8}")) return "Mã PIN phải gồm 4–8 chữ số";
+        J.put(s, "screenMode", app.isShared() ? "shared" : "single"); // mô hình theo file APK, không theo giao diện
         String url = s.optString("backendUrl", "").trim();
         if (!url.equalsIgnoreCase("demo") && !url.matches("https?://.+")) return "Địa chỉ máy chủ phải bắt đầu bằng https:// (hoặc gõ demo để chạy thử)";
         if (!"shared".equals(s.optString("screenMode")) && !url.equalsIgnoreCase("demo") && s.optString("deviceToken", "").trim().isEmpty()) return "Thiếu khóa thiết bị";
-        if ("shared".equals(s.optString("screenMode"))) {
-            int n;
-            try { n = Integer.parseInt(s.optString("bayCount", "0").trim()); } catch (Exception e) { n = 0; }
-            String err = BayGroup.validate(s.optJSONArray("bays"), n, url.equalsIgnoreCase("demo"), "simulator".equals(s.optString("driver")));
-            if (err != null) return err;
-        } else if (!s.optString("bayNo", "").trim().matches("[0-9A-Za-z]{0,3}")) return "Số khoang tối đa 3 ký tự, ví dụ 2 hoặc A1";
-        String camErr = checkCameras(s);
-        if (camErr != null) return camErr;
+        String err = StationConfig.check(s);
+        if (err != null) return err;
         if (app.anyBusy()) return "Đang có lượt rửa, chờ xong rồi lưu";
         String unsent = app.unsentBeforeChange(s);
         if (unsent != null) return unsent;
         bay = 0;
         app.saveSettings(s, newPin);
         return "";
-    }
-
-    private static String checkCameras(JSONObject s) {
-        String port = s.optString("cameraPort", "").trim();
-        int n;
-        try { n = port.isEmpty() ? StationLinks.DEFAULT_PORT : Integer.parseInt(port); } catch (NumberFormatException e) { n = 0; }
-        if (n < 1024 || n > 65535) return "Cổng nhận biển số phải từ 1024 đến 65535";
-        boolean real = !"simulator".equals(s.optString("driver"));
-        if (!"shared".equals(s.optString("screenMode")))
-            return StationLinks.validate(new String[]{"Camera"}, new String[]{s.optString("cameraHost")}, new String[]{real ? s.optString("plcHost") : ""}, "");
-        JSONArray bays = s.optJSONArray("bays");
-        int count = bays.length();
-        String[] names = new String[count], cams = new String[count], plcs = new String[count];
-        for (int i = 0; i < count; i++) {
-            JSONObject b = bays.optJSONObject(i);
-            names[i] = "Khoang " + (i + 1); cams[i] = b.optString("camera"); plcs[i] = real ? b.optString("plcHost") : "";
-        }
-        return StationLinks.validate(names, cams, plcs, s.optString("cameraEntrance"));
     }
 
     @JavascriptInterface public String staff(String pin, String action, String arg) {

@@ -50,6 +50,31 @@ Ngoài các trường cũ (`configVersion, serverTime, saleEnabled, device, bay,
 Số giây của từng công đoạn trong `stages[]` là số đã tính xong theo ba cấp Hệ thống, Đối tác, Trạm. Kiosk không tự tính lại.
 Máy chủ đời cũ không trả `workflows`: kiosk coi mọi gói là rửa tự động và chạy như trước.
 
+### Cấu hình trạm (`device.configuration.kiosk.station`)
+
+Máy chủ hiện đã trả nguyên `device.configuration` trong `GET /device/config` và cho sửa qua `PATCH /api/devices/{id}` (quyền `devices.manage`), nên kiosk dùng được ngay, máy chủ không phải đổi. Lưu ý `PATCH` thay cả trường `configuration`: phải đọc cấu hình cũ, thêm `kiosk.station` rồi gửi lại đủ.
+
+```json
+{ "kiosk": { "station": {
+  "screenMode": "shared",
+  "driver": "modbus-tcp", "plcHost": "192.168.1.21", "plcPort": 502, "plcUnitId": 1,
+  "camera": "192.168.1.61",
+  "cameraEntrance": "", "cameraPort": 8099, "bayButtons": false
+} } }
+```
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `screenMode` | `single` (Mô hình 1) hoặc `shared` (Mô hình 2). Không bắt buộc; có thì phải khớp với file APK đang cài |
+| `driver` | `modbus-tcp` hoặc `modbus-io`. Có `driver` thì phải có `plcHost` |
+| `plcHost`, `plcPort`, `plcUnitId` | Tủ điều khiển của khoang này |
+| `camera` | IP, hoặc IP/kênh, của camera biển số ở khoang này. Chuỗi rỗng là không có |
+| `io...` | Như các ô Module I-O trong Cài đặt của kiosk |
+| `bayButtons`, `cameraPort`, `driver`, `io...`, `cameraEntrance` | Dùng chung cho cả màn hình. Mô hình 2: khoang nào ghi thì phải ghi giống nhau. `cameraEntrance` chỉ có ở Mô hình 2 |
+| `bayNo`, `cashAcceptor`, `cashPulseValue`, `ioCash...` | Chỉ Mô hình 1 |
+
+Khóa thiết bị không nằm trong cấu hình này: mỗi khoang vẫn phải gõ khóa của mình tại máy một lần.
+
 ## Lượt rửa (`DeviceVisit`)
 
 Phản hồi của `POST /device/visits` và `GET /device/visits/{id}` có thêm:

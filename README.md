@@ -16,7 +16,7 @@ Một phần mềm, hai mô hình, chọn lúc cài đặt: **Mô hình 1** mỗ
 - **Chạy thử trên web (không cần thiết bị, không cần máy rửa):** xem [docs/CHAY-THU-TREN-WEB.md](docs/CHAY-THU-TREN-WEB.md)
 - **Cài lên thiết bị:** xem [docs/HUONG-DAN-CAI-DAT.md](docs/HUONG-DAN-CAI-DAT.md)
 - **Nối với máy rửa (cho kỹ thuật viên PLC):** xem [docs/BANG-THANH-GHI-PLC.md](docs/BANG-THANH-GHI-PLC.md)
-- **File cài đặt (APK):** trang [Releases](../../releases/latest), GitHub tự đóng gói mỗi lần cập nhật mã.
+- **File cài đặt (APK):** trang [Releases](../../releases/latest), GitHub tự đóng gói mỗi lần cập nhật mã. Mỗi mô hình một file, từ cùng mã nguồn; mỗi lần đóng gói đều chạy thử cả hai trên máy Android giả lập.
 
 ## Nguyên tắc
 
@@ -68,7 +68,7 @@ Phần còn lại của kiosk không đổi.
 ## Kiểm thử
 
 ```
-cd android && gradle testReleaseUnitTest     # lõi kiosk (Java)
+cd android && gradle testMohinh1ReleaseUnitTest     # lõi kiosk (Java)
 npm test                                     # bản thử trên web và máy rửa giả (Node)
 node tools/check-spec-coverage.js            # mọi yêu cầu "tự động" đều có kiểm thử
 ```

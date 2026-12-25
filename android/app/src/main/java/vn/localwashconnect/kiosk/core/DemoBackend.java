@@ -285,6 +285,14 @@ public final class DemoBackend implements Backend {
 
     private static JSONObject typed(JSONObject p, String vehicleType) throws JSONException { return p.put("vehicleType", vehicleType); }
 
+    /** Cấu hình trạm quản trị đặt cho thiết bị này trên WashConnect (STC-01), null nếu không đặt. */
+    public synchronized void setStation(JSONObject s) { station = s; configRevision++; }
+    private JSONObject station;
+    public volatile int bayId = 1;
+    private JSONObject deviceConfiguration() throws JSONException {
+        return station == null ? new JSONObject() : new JSONObject().put("kiosk", new JSONObject().put("station", station));
+    }
+
     @Override public synchronized JSONObject getConfig(String currentVersion) throws ApiException {
         net();
         try {
@@ -294,7 +302,7 @@ public final class DemoBackend implements Backend {
             JSONObject c = new JSONObject()
                 .put("configVersion", configVersion()).put("serverTime", iso(System.currentTimeMillis()))
                 .put("saleEnabled", saleEnabled)
-                .put("device", new JSONObject().put("id", 1).put("name", "Kiosk thử"))
+                .put("device", new JSONObject().put("id", 1).put("name", "Kiosk thử").put("configuration", deviceConfiguration()))
                 .put("location", new JSONObject().put("id", 1).put("name", "Trạm thử Washconnect").put("hotline", "1900 0000"));
             if (legacyConfig) {
                 return c.put("bay", new JSONObject().put("id", 1).put("name", "Làn 1").put("type", "AUTOMATIC_BAY"))
@@ -330,7 +338,7 @@ public final class DemoBackend implements Backend {
                 packages = keep;
             }
             return c.put("washModel", "AUTOMATIC_WASH")
-                .put("bay", new JSONObject().put("id", 1).put("name", bayName).put("type", "AUTOMATIC_BAY"))
+                .put("bay", new JSONObject().put("id", bayId).put("name", bayName).put("type", "AUTOMATIC_BAY"))
                 .put("workflows", workflows())
                 .put("packages", packages)
                 .put("payment", new JSONObject().put("methods", methods)

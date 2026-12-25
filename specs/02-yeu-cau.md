@@ -37,6 +37,21 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | ANPR-13 | Xe vào làn, camera đọc biển số là quy trình tự chạy tiếp, khách không phải chạm bắt đầu (chủ trạm yêu cầu ngày 25/12/2026). Mô hình 2: xe đứng ở làn nào thì chỉ thấy gói và giá của khoang đó, bỏ bước chọn khoang, có nút Đổi khoang. Khoang đó hỏng thì mời sang khoang khác. Nhiều xe cùng chờ thì mời lần lượt, xe tới trước mời trước | Xe vào làn 2: màn hình tự tới danh sách gói của khoang 2, trả tiền xong khoang 2 chạy; xe ở làn 3 được mời sau đó mà không ai phải chạm | tự động |
 | ANPR-14 | Xe vào làn khi khoang hoặc màn hình còn bận với khách trước thì được nhớ và tự mời khi tới lượt. Nhớ tối đa 15 phút khi khoang đang rửa, 10 phút khi chờ màn hình dùng chung | Khách trước rửa lâu hơn 180 giây: khoang vừa trống là mời xe đang chờ | tự động |
 
+## Hai file cài đặt và cấu hình trạm từ WashConnect
+
+Chủ trạm yêu cầu ngày 25/12/2026. Hai file APK đóng gói từ cùng một mã nguồn nên lỗi sửa một lần là cả hai mô hình đều được sửa. Người lắp chỉ gõ địa chỉ máy chủ, khóa thiết bị của từng khoang và mã PIN; tủ điều khiển và camera do quản trị đặt trên WashConnect.
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| APK-01 | Mỗi mô hình một file APK, mô hình cố định theo file, không đổi được trong Cài đặt. Hai file cài được cùng lúc trên một máy để thử | `localwashconnect-mohinh1.apk` luôn là màn hình riêng, `localwashconnect-mohinh2.apk` luôn là màn hình dùng chung | tay |
+| APK-02 | Mỗi lần đóng gói phải chạy thử đúng hai file đó trên máy Android giả lập: cài, nhận cấu hình trạm, camera đọc biển số, trả tiền, tủ giả chạy hết chu trình | Bước "Chạy thử hai file APK" trong GitHub Actions xanh, có ảnh chụp màn hình từng bước | tay |
+| STC-01 | Kiosk lấy cấu hình trạm ở `device.configuration.kiosk.station` trong `GET /device/config`. Mục WashConnect có đặt thì dùng, mục không đặt thì theo Cài đặt tại máy. Mô hình 2: mỗi khoang lấy từ thiết bị của khoang đó | Đặt tủ và camera cho 2 khoang trên WashConnect: kiosk nối đúng tủ của từng khoang | tự động |
+| STC-02 | Quản trị đổi cấu hình trạm thì kiosk tự nhận, không cần tới máy. Đang có khách thì đợi xong lượt mới đổi | Đổi địa chỉ tủ lúc khách đang trả tiền: chỉ đổi sau khi lượt kết thúc | tự động |
+| STC-03 | Cấu hình sai (trùng tủ, trùng camera, sai dạng địa chỉ, thiếu tủ) thì từ chối cả gói, giữ cấu hình đang chạy, báo rõ ở bảng Liên kết thiết bị. WashConnect không bật được máy giả lập | Hai khoang trùng tủ: không áp dụng mục nào | tự động |
+| STC-04 | Mục WashConnect đang đặt thì ô đó trong Cài đặt bị khóa và ghi "WashConnect đặt" | Mở Cài đặt sau khi nhận cấu hình: ô IP của tủ không sửa được | tay |
+| STC-05 | WashConnect ghi mô hình khác với file đang cài thì báo và không áp dụng | Đặt `shared` cho máy cài bản Mô hình 1: báo rõ | tự động |
+| STC-06 | Chọn "Lấy theo cấu hình trạm trên WashConnect" mà WashConnect chưa đặt thì khoang không bán, không bao giờ chạy bằng máy giả lập | Chưa có cấu hình tủ: `salesOpen` = false, không tạo được lượt | tự động |
+
 ## Trang quét biển số (bản thử)
 
 Chủ trạm yêu cầu ngày 25/12/2026. Trang này đọc biển số thật bằng camera hoặc ảnh ngay trong trình duyệt, rồi cho màn hình kiosk của từng mô hình chạy tiếp. Máy chủ, tiền và máy rửa vẫn giả lập. Trên trạm thật, biển số do camera ANPR đọc (CAM-01..06); mã đọc biển của trang này không nằm trong APK.

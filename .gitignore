@@ -8,3 +8,6 @@ local.properties
 .idea/
 web-preview/dist/
 javac.*.args
+apk/
+thu/
+anh-chay-thu/

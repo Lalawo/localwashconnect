@@ -11,12 +11,14 @@ Làm lần lượt từ Bước 1 đến Bước 6. Bước 1 đến 3 làm đư
 ## Bước 1. Tải file cài đặt
 
 1. Trên máy tính, mở trang `https://github.com/Lalawo/localwashconnect/releases/latest` (đăng nhập GitHub tài khoản Lalawo).
-2. Bấm vào file **localwashconnect-kiosk.apk** để tải về.
+2. Tải đúng file của mô hình ở màn hình đó:
+   - **localwashconnect-mohinh1.apk**: Mô hình 1, màn hình riêng của một khoang.
+   - **localwashconnect-mohinh2.apk**: Mô hình 2, một màn hình dùng chung cho 2 đến 8 khoang.
 3. Chép file này vào USB, cắm USB vào Android box.
 
 ## Bước 2. Cài ứng dụng
 
-1. Trên Android box, mở ứng dụng **Tệp** (Files / Quản lý tệp), vào USB, chạm vào file `localwashconnect-kiosk.apk`.
+1. Trên Android box, mở ứng dụng **Tệp** (Files / Quản lý tệp), vào USB, chạm vào file APK vừa chép.
 2. Android hỏi "Cho phép cài ứng dụng từ nguồn này?": bật **Cho phép**, quay lại, bấm **Cài đặt**.
 3. Cài xong bấm **Mở**.
 
@@ -38,11 +40,11 @@ Mã QR ở chế độ thử chỉ là chữ mẫu: quét bằng app ngân hàng
 
 Muốn xem trước các màn hình mà chưa có thiết bị: dùng bản thử trên web, xem [CHAY-THU-TREN-WEB.md](CHAY-THU-TREN-WEB.md).
 
-## Bước 3b. Chọn mô hình màn hình
+## Bước 3b. Hai mô hình màn hình
 
-Cùng một file cài đặt dùng cho cả hai kiểu trạm. Trong **Cài đặt**, ô **Mô hình**:
+Mô hình đi theo file đã cài, không đổi trong Cài đặt. Muốn đổi mô hình thì cài file của mô hình kia, rồi gỡ bản cũ.
 
-| Mô hình | Khi nào chọn | Khai báo |
+| Mô hình | Khi nào dùng | Khai báo |
 | --- | --- | --- |
 | **Mô hình 1**: màn hình riêng của một khoang | Mỗi khoang có một màn hình | **Số khoang** để hiện to trên màn hình, ví dụ `3`. Trạm chỉ có một khoang thì để trống |
 | **Mô hình 2**: màn hình dùng chung | Một màn hình phục vụ 2 đến 8 khoang | **Số khoang**, rồi mỗi khoang một tên, một khóa thiết bị `wcd_...` và một địa chỉ IP của tủ điều khiển |
@@ -72,6 +74,19 @@ Mô hình 2 dùng thế nào:
 4. Trên kiosk: **giữ ngón tay ở góc trên bên trái màn hình 3 giây**, nhập PIN, chọn **Cài đặt kết nối**.
 5. Điền **Địa chỉ máy chủ** (bắt đầu bằng `https://`) và **Khóa thiết bị**. Bấm **Lưu và khởi động**.
 6. Kiểm tra: mở lại menu nhân viên, dòng "Máy chủ" phải hiện **kết nối**. Gói, giá và các công đoạn trên màn hình là của trạm bạn.
+
+## Bước 4b. Để WashConnect đặt cấu hình trạm
+
+Nhờ cách này, người lắp chỉ gõ địa chỉ máy chủ, khóa thiết bị của từng khoang và mã PIN. Tủ điều khiển và camera do quản trị đặt
+trên WashConnect, đổi lúc nào kiosk tự nhận lúc đó, không phải tới trạm.
+
+1. Trên kiosk, ở ô **Cách nối với máy rửa**, chọn **Lấy theo cấu hình trạm trên WashConnect**. Khi chưa nhận được cấu hình thì khoang chưa bán.
+2. Trên WashConnect, đặt `kiosk.station` trong cấu hình của từng thiết bị: `driver`, `plcHost`, `plcPort`, `camera`...
+   (Danh sách đầy đủ ở [specs/03-hop-dong-api.md](../specs/03-hop-dong-api.md).) Hiện WashConnect mới nhận qua API, chưa có ô để điền trên trang quản trị.
+3. Khoảng 30 giây sau kiosk tự đổi, nếu đang có khách thì đợi xong lượt. Mở menu nhân viên, **Liên kết thiết bị** để xem đã đúng chưa.
+
+Mục nào WashConnect đặt thì ô đó trong Cài đặt bị khóa. Mục nào không đặt thì vẫn gõ tại máy như Bước 5. Cấu hình sai thì kiosk giữ
+cấu hình đang chạy và báo lý do ở bảng Liên kết thiết bị.
 
 ## Bước 5. Nối với máy rửa
 
@@ -174,10 +189,10 @@ Xe đã đăng ký thì WashConnect biết loại xe, kiosk không hỏi lại. 
 
 ## Bước 6. Khóa thiết bị thành kiosk
 
-**Tự mở khi bật máy:** bấm nút Home của thiết bị, Android hỏi chọn ứng dụng màn hình chính, chọn **LocalWashConnect** và **Luôn luôn**.
+**Tự mở khi bật máy:** bấm nút Home của thiết bị, Android hỏi chọn ứng dụng màn hình chính, chọn **LocalWash Mô hình 1** (hoặc **2**) và **Luôn luôn**.
 Từ đó bật máy lên là vào thẳng kiosk.
 
-**Không cho màn hình tắt:** vào Cài đặt Android, Màn hình, Thời gian chờ: chọn "Không bao giờ" (hoặc dài nhất). Cài đặt, Pin: tắt "tối ưu hóa pin" cho LocalWashConnect.
+**Không cho màn hình tắt:** vào Cài đặt Android, Màn hình, Thời gian chờ: chọn "Không bao giờ" (hoặc dài nhất). Cài đặt, Pin: tắt "tối ưu hóa pin" cho ứng dụng này.
 
 **Khóa cứng (không bắt buộc, nên làm khi mở cho khách):** khách sẽ không thoát ra Android được kể cả vuốt cạnh màn hình. Cần làm một lần, bằng máy tính:
 
@@ -186,8 +201,10 @@ Từ đó bật máy lên là vào thẳng kiosk.
 3. Nối thiết bị với máy tính bằng cáp USB. Trên máy tính đã cài công cụ `adb`, chạy đúng một lệnh:
 
    ```
-   adb shell dpm set-device-owner vn.localwashconnect.kiosk/.app.AdminReceiver
+   adb shell dpm set-device-owner vn.localwashconnect.kiosk.mohinh1/vn.localwashconnect.kiosk.app.AdminReceiver
    ```
+
+   Màn hình cài bản Mô hình 2 thì thay `mohinh1` bằng `mohinh2`.
 
 4. Mở lại ứng dụng. Từ giờ muốn ra Android phải vào menu nhân viên, bấm **Thoát kiosk**.
 

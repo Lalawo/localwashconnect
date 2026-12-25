@@ -1615,11 +1615,21 @@ public final class Agent {
         });
     }
 
+    private volatile JSONObject station;
+    private volatile boolean stationLoaded;
+    /** Đã nhận cấu hình của WashConnect ít nhất một lần chưa (kể cả bản lưu trong máy). */
+    public boolean configLoaded() { return stationLoaded; }
+    /** Cấu hình trạm WashConnect đặt cho khoang này, null nếu không đặt (STC-01). */
+    public JSONObject stationConfig() { return station; }
+
     private void applyConfig(JSONObject c, boolean announce) {
         config = c;
         configVersion = J.str(c, "configVersion");
         saleEnabledServer = c.optBoolean("saleEnabled", true);
         saleDisabledReason = J.str(c, "saleDisabledReason");
+        JSONObject st = StationConfig.of(c);
+        station = st == null ? null : J.copy(st);
+        stationLoaded = true;
         rebuildCatalog();
         store.putString("config", c.toString());
         if (announce) {

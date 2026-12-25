@@ -1007,6 +1007,7 @@
     ov.innerHTML = '<div class="sheet"><h2>Liên kết thiết bị theo khoang</h2>' +
       (d.problems || []).map(function (p) { return '<p class="err">✕ ' + esc(p) + '</p>'; }).join('') +
       '<div class="scrollx"><table class="bays"><tr><th>Khoang</th><th>Đang nối với</th></tr>' + rows + '</table></div>' +
+      (d.station ? '<p class="hint">' + esc(d.station) + '</p>' : '') +
       (d.cameraUrl ? '<p class="hint">Trong cài đặt của camera, mục gửi sự kiện qua HTTP, điền địa chỉ: <b>' + esc(d.cameraUrl) + '</b></p>' : '') +
       '<div class="grid"><button data-s="again">Kiểm tra lại</button><button class="quiet" data-s="back">Quay lại</button></div></div>';
     ov.classList.remove('hidden');
@@ -1094,13 +1095,13 @@
         '<div class="three">' + inp('b' + b + '_plcHost', 'IP của PLC / module I-O', '192.168.1.1' + b) + inp('b' + b + '_plcPort', 'Cổng', '502') + inp('b' + b + '_plcUnitId', 'Unit ID', '1') + '</div>' + inp('b' + b + '_camera', 'IP của camera biển số (để trống nếu không có)', '192.168.1.6' + b) + '</div>';
     }
     ov.innerHTML = '<div class="sheet"><h2>Cài đặt kiosk</h2>' +
-      '<h3>Màn hình này phục vụ mấy khoang?</h3>' + sel('screenMode', 'Mô hình', [['single', 'Mô hình 1: màn hình riêng của một khoang'], ['shared', 'Mô hình 2: màn hình dùng chung cho nhiều khoang']]) +
+      '<h3>Màn hình này phục vụ mấy khoang?</h3>' + sel('screenMode', 'Mô hình', [s.screenMode === 'shared' ? ['shared', 'Mô hình 2: màn hình dùng chung cho nhiều khoang'] : ['single', 'Mô hình 1: màn hình riêng của một khoang']]) + '<p class="hint">Mô hình theo file đã cài. Muốn đổi mô hình thì cài file APK của mô hình kia.</p>' +
       '<div class="two"><div class="m1">' + inp('bayNo', 'Số khoang ghi trên màn hình (để trống nếu trạm có một khoang)', '1') + '</div>' +
       '<div class="m2">' + sel('bayCount', 'Số khoang', ['2', '3', '4', '5', '6', '7', '8'].map(function (n) { return [n, n + ' khoang']; })) + '</div>' +
       sel('bayButtons', 'Nút Bắt đầu, Tạm dừng tại khoang', [['0', 'Không có, khách bấm trên màn hình'], ['1', 'Có, nối vào PLC (30012, 30013)']]) + '</div>' +
       '<h3>1. Máy chủ WashConnect</h3>' + inp('backendUrl', 'Địa chỉ máy chủ (gõ demo để chạy thử không cần máy chủ)', 'https://...') + '<div class="m1">' + inp('deviceToken', 'Khóa thiết bị (wcd_...)', 'wcd_...') + '</div>' +
       '<h3>2. Máy rửa</h3><label>Cách nối với máy rửa</label><select id="f_driver">' +
-      [['simulator', 'Máy giả lập (chạy thử, chưa nối máy thật)'], ['modbus-tcp', 'PLC qua Modbus TCP (bảng thanh ghi Washconnect)'], ['modbus-io', 'Module relay/I-O Modbus TCP (máy chỉ có nút bấm)']].map(function (o) { return '<option value="' + o[0] + '"' + (s.driver === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      [['simulator', 'Máy giả lập (chạy thử, chưa nối máy thật)'], ['washconnect', 'Lấy theo cấu hình trạm trên WashConnect (chưa có thì chưa bán)'], ['modbus-tcp', 'PLC qua Modbus TCP (bảng thanh ghi Washconnect)'], ['modbus-io', 'Module relay/I-O Modbus TCP (máy chỉ có nút bấm)']].map(function (o) { return '<option value="' + o[0] + '"' + (s.driver === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
       '<div class="m1"><div class="two">' + inp('plcHost', 'Địa chỉ IP của PLC / module I-O', '192.168.1.10') + inp('plcPort', 'Cổng', '502') + '</div>' + inp('plcUnitId', 'Unit ID', '1') + '</div>' +
       '<div class="m2"><p class="hint">Mỗi khoang là một thiết bị riêng trên WashConnect (một khóa) và một tủ điều khiển riêng (một IP). Các ô còn lại bên dưới dùng chung cho mọi khoang.</p>' + bayRows + '</div>' +
       inp('ioProgramCoils', 'Module I-O: chương trình:relay', '1:0,2:1,3:2,4:3') +
@@ -1125,6 +1126,14 @@
       for (i = 1; i <= 8; i++) $('bayrow' + i).className = i <= n ? 'bayrow' : 'bayrow hidden';
     }
     $('f_screenMode').onchange = layout; $('f_bayCount').onchange = layout; layout();
+    // Ô do WashConnect đặt: hiện giá trị đang dùng, không sửa ở đây (STC-04).
+    (s.managed || []).forEach(function (k) {
+      var f = $('f_' + k);
+      if (!f) return;
+      f.disabled = true;
+      f.title = 'WashConnect đang đặt mục này';
+      if (f.previousSibling && f.previousSibling.tagName === 'LABEL') f.previousSibling.textContent += ' · WashConnect đặt';
+    });
     ov.onclick = function (e) {
       var a = e.target.getAttribute && e.target.getAttribute('data-s'); if (!a) return;
       if (a === 'close') return closeOv();
