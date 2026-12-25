@@ -37,6 +37,18 @@ Cột "Kiểm" ghi `tự động` (có kiểm thử trong `android/app/src/test`
 | ANPR-13 | Xe vào làn, camera đọc biển số là quy trình tự chạy tiếp, khách không phải chạm bắt đầu (chủ trạm yêu cầu ngày 25/12/2026). Mô hình 2: xe đứng ở làn nào thì chỉ thấy gói và giá của khoang đó, bỏ bước chọn khoang, có nút Đổi khoang. Khoang đó hỏng thì mời sang khoang khác. Nhiều xe cùng chờ thì mời lần lượt, xe tới trước mời trước | Xe vào làn 2: màn hình tự tới danh sách gói của khoang 2, trả tiền xong khoang 2 chạy; xe ở làn 3 được mời sau đó mà không ai phải chạm | tự động |
 | ANPR-14 | Xe vào làn khi khoang hoặc màn hình còn bận với khách trước thì được nhớ và tự mời khi tới lượt. Nhớ tối đa 15 phút khi khoang đang rửa, 10 phút khi chờ màn hình dùng chung | Khách trước rửa lâu hơn 180 giây: khoang vừa trống là mời xe đang chờ | tự động |
 
+## Trang quét biển số (bản thử)
+
+Chủ trạm yêu cầu ngày 25/12/2026. Trang này đọc biển số thật bằng camera hoặc ảnh ngay trong trình duyệt, rồi cho màn hình kiosk của từng mô hình chạy tiếp. Máy chủ, tiền và máy rửa vẫn giả lập. Trên trạm thật, biển số do camera ANPR đọc (CAM-01..06); mã đọc biển của trang này không nằm trong APK.
+
+| Mã | Yêu cầu | Tiêu chí chấp nhận | Kiểm tra |
+|---|---|---|---|
+| SCAN-01 | Chỉ nhận chữ đúng kiểu biển số Việt Nam. Biển xe máy hai dòng được ghép lại | 59-X1 ở trên và 123.45 ở dưới thành 59X112345; chữ khác trong hình bị bỏ qua | tự động |
+| SCAN-02 | Đọc chưa chắc thì khách phải xác nhận: mạng đọc dưới 90 điểm, phải sửa chữ theo vị trí, thiếu số sau dấu chấm | "3OA-612.35" ra 30A61235 với tối đa 70 điểm; "43LD-551.2" không được coi là chắc chắn | tự động |
+| SCAN-03 | Nhiều xe trong hình thì lấy xe gần nhất (biển to nhất) | Hai biển trong một hình: biển to đứng đầu | tự động |
+| SCAN-04 | Biển quét được đi vào đúng làn đã chọn và quy trình của mô hình đó tự chạy tiếp (như ANPR-13) | Mô hình 2, làn 2: xe hiện ở khoang 2, khoang khác không có; dưới 90 điểm thì có `needsConfirmation` | tự động |
+| SCAN-05 | Camera trực tiếp: hai khung hình liền nhau đọc giống nhau mới nhận; xe đứng yên không bị gửi lại, xe đi 5 giây rồi quay lại thì được nhận | Đọc một lần chưa gửi, lần hai gửi, các lần sau không gửi cho tới khi mất biển đủ 5 giây | tự động |
+
 ## Loại xe
 
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |

@@ -7,8 +7,9 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node web-preview/server.js",
-    "test": "node --test web-preview/test/sim.test.js web-preview/test/ui-flow.test.js web-preview/test/station.test.js web-preview/test/server.test.js tools/test/plc-sim.test.js",
+    "test": "node --test web-preview/test/sim.test.js web-preview/test/ui-flow.test.js web-preview/test/station.test.js web-preview/test/server.test.js web-preview/test/scan.test.js tools/test/plc-sim.test.js",
     "export-web": "node web-preview/server.js --export web-preview/dist",
+    "export-scan": "node web-preview/scan/build.js web-preview/dist/scan",
     "plc-sim": "node tools/plc-simulator.js"
   }
 }

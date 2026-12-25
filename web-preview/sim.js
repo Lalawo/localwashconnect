@@ -724,17 +724,18 @@
        * Camera đọc biển số. kind: 'known' khách quen 51K-123.45 (mặc định), 'new' xe chưa đăng ký 30A-999.99,
        * 'unsure' đọc chưa chắc chắn 51K-128.45, hoặc một biển số bất kỳ.
        */
-      detectPlate: function (kind) {
+      detectPlate: function (kind, conf) {
         step();
+        var unsure = kind === 'unsure' || conf < 90; // máy chủ thật cũng hỏi lại khách khi dưới 90
         if (!anprOn) return 'Trạm đang không có camera. Bật lại camera ở phần Camera đọc biển số.';
         var plate = kind === 'new' ? '30A99999' : kind === 'unsure' ? '51K12845' : !kind || kind === 'known' ? '51K12345' : normPlate(kind);
         if (!plate) return 'Biển số không hợp lệ';
         if (s && s.plateNumber === plate) return 'Xe này đang được phục vụ nên camera đọc lại cũng không mời.';
         var name = owners[plate];
-        detected = { id: 'anpr-web-' + (opts.bayNo || 1) + '-' + (++anprSeq), plateNumber: plate, displayPlate: displayPlate(plate), needsConfirmation: kind === 'unsure',
-          customerName: name ? maskName(name) : null, at: now(), capturedAt: new Date(now()).toISOString(), confidence: kind === 'unsure' ? 72 : 96 };
+        detected = { id: 'anpr-web-' + (opts.bayNo || 1) + '-' + (++anprSeq), plateNumber: plate, displayPlate: displayPlate(plate), needsConfirmation: unsure,
+          customerName: name ? maskName(name) : null, at: now(), capturedAt: new Date(now()).toISOString(), confidence: conf >= 0 ? Math.round(conf) : kind === 'unsure' ? 72 : 96 };
         lastRead = detected.displayPlate;
-        log('GIẢ LẬP: camera đọc được biển số ' + detected.displayPlate + (name ? ' (khách quen)' : ' (chưa đăng ký)') + (kind === 'unsure' ? ', chưa chắc chắn' : ''));
+        log('GIẢ LẬP: camera đọc được biển số ' + detected.displayPlate + (name ? ' (khách quen)' : ' (chưa đăng ký)') + (unsure ? ', chưa chắc chắn' : ''));
         return '';
       },
       detectKnown: function () { return test.detectPlate('known'); },
@@ -936,7 +937,10 @@
     ['select', 'cancel', 'changeMethod', 'softStop', 'selfStart', 'stageDone', 'stagePause', 'stageResume', 'dismiss', 'rate', 'demoPay', 'demoCash'].forEach(function (f) {
       bridge[f] = function () { return cur ? sim(cur).bridge[f].apply(null, arguments) : none[f]; };
     });
-    return { bridge: bridge, bays: sims, count: count, current: function () { return cur; }, setBayButtons: function (on) { buttons = !!on; } };
+    return { bridge: bridge, bays: sims, count: count,
+      /** Camera ở làn lane đọc được biển số (trang quét biển số). */
+      scan: function (lane, plate, conf) { return sim(lane) ? sim(lane).test.detectPlate(plate, conf) : 'Không có làn ' + lane; },
+      current: function () { return cur; }, setBayButtons: function (on) { buttons = !!on; } };
   }
 
   // ---------- Chạy trong Node (kiểm thử) ----------
@@ -954,6 +958,16 @@
   var sim = many ? null : createSim({ singleNo: qn ? qn[1] : '' });
   root.Kiosk = many ? station.bridge : sim.bridge;
   var doc = root.document;
+  if (/[?&]xe=mc\b/.test(query)) (many ? station.bays : [sim]).forEach(function (x) { x.test.setVehicleTypes(['motorcycle', 'car']); });
+
+  // Trang quét biển số (web-preview/scan) nhúng màn hình này và gửi biển số vừa quét sang (SCAN-04). Chỉ nhận từ trang đang nhúng nó.
+  root.addEventListener('message', function (e) {
+    var m = e.data;
+    if (!m || m.type !== 'lwc-scan' || e.source !== root.parent || root.parent === root) return;
+    var r = many ? station.scan(m.lane, m.plate, m.confidence) : sim.test.detectPlate(m.plate, m.confidence);
+    if (root.KioskUI) root.KioskUI.refresh();
+    root.parent.postMessage({ type: 'lwc-scan-result', plate: m.plate, error: r }, '*');
+  });
 
   var MACHINE = { ready: 'sẵn sàng', waiting_position: 'chờ xe vào vị trí', washing: 'đang rửa', done: 'vừa rửa xong', fault: 'đang báo lỗi', estop: 'đang dừng khẩn' };
   var SESSION = {
