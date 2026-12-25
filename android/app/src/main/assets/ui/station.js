@@ -50,7 +50,8 @@
     var s = b.session;
     return {
       no: b.no, name: b.name || ('Khoang ' + b.no), status: status(b), reason: s ? null : (b.blockReason || null), models: b.models || [],
-      remainingS: freeInS(b), plate: s && s.plateNumber || null, visitCode: s && s.visitCode || null, state: s ? s.state : null,
+      remainingS: freeInS(b), plate: s && s.plateNumber || null,
+      waitPlate: !s && b.salesOpen && b.detected && !b.detected.entrance ? b.detected.plateNumber : null, visitCode: s && s.visitCode || null, state: s ? s.state : null,
       washModel: s ? s.washModel : null, stageName: s && s.stage ? s.stage.name : (s && s.stepName) || null, hasSession: !!s
     };
   }
@@ -80,11 +81,15 @@
       });
       if ((OWNER_RANK[b.ownerInfo] || 0) > OWNER_RANK[owner]) owner = b.ownerInfo;
     });
-    // Nhiều camera cùng thấy xe: chào xe vừa tới sau cùng. bay là khoang giữ lần đọc này, để mua ở khoang khác thì chuyển sang (ANPR-12).
+    // Các xe đã vào làn và đang chờ, xe tới trước đứng trước (ANPR-13). bay là khoang giữ lần đọc này, để mua ở khoang khác thì chuyển sang (ANPR-12).
+    var waiting = [];
     all.forEach(function (b) {
-      if (!b.detected || b.session || (det && time(det.capturedAt) >= time(b.detected.capturedAt))) return;
-      det = {}; for (var f in b.detected) det[f] = b.detected[f]; det.bay = b.no;
+      // Khoang hỏng hoặc tạm ngưng: vẫn chào xe, nhưng mời sang khoang khác (laneOpen = false). Khoang đang bận thì chờ khoang trống.
+      if (!b.detected || b.session || (!b.salesOpen && BUSY[b.blockReason])) return;
+      var c = {}; for (var f in b.detected) c[f] = b.detected[f]; c.bay = b.no; c.laneOpen = !!b.salesOpen; waiting.push(c);
     });
+    waiting.sort(function (a, b) { return time(a.capturedAt) - time(b.capturedAt) || a.bay - b.bay; });
+    det = waiting[0];
     var anyFree = all.some(function (b) { return !!b.salesOpen; });
     var out = {
       shared: true, bayNo: 0, bays: all.map(summary), bayButtons: !!raw.bayButtons, version: raw.version, deviceOwner: raw.deviceOwner,
@@ -95,6 +100,7 @@
       backendOnline: src.some(function (b) { return b.backendOnline; }), salesOpen: anyFree, allBusy: !anyFree && live.length > 0,
       blockReason: live.length ? null : ((all.filter(function (b) { return b.blockReason; })[0] || {}).blockReason || 'no_config')
     };
+    out.waiting = waiting;
     if (det) out.detected = det;
     return out;
   }

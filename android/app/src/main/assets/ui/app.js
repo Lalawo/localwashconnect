@@ -98,7 +98,13 @@
     return m === 0 ? r + ' giây' : r === 0 ? m + ' phút' : m + ' phút ' + r + ' giây';
   }
   /** Loại xe có gói bán (VEH-01). Trạm chỉ bán một loại thì không hỏi. */
-  function vtypes() { return snap.vehicleTypes || []; }
+  /**
+   * Mô hình 2, xe đã đứng trong làn của một khoang (ANPR-13): chỉ bán gói và giá của khoang đó, không hỏi chọn khoang nữa.
+   * Trả null khi chưa biết xe ở khoang nào (camera lối vào chung, khách tự gõ biển số).
+   */
+  function lane() { return snap.shared && ui.lane ? S.find(raw, ui.lane) : null; }
+  function packages() { var b = lane(); return (b ? b.packages : snap.packages) || []; }
+  function vtypes() { var b = lane(); return (b ? b.vehicleTypes : snap.vehicleTypes) || []; }
   function multiType() { return vtypes().length > 1; }
   function needVtype() { return multiType() && !ui.vtype; }
   /** Gói của loại xe đang chọn. Cùng mã gói lặp lại cho mỗi loại xe với giá khác nhau. */
@@ -106,14 +112,15 @@
   function modelOf(p) { return p.washModel || 'AUTOMATIC_WASH'; }
   /** Hình thức rửa còn gói cho loại xe đang chọn, ví dụ xe máy thường chỉ có tự rửa. */
   function models() {
-    return (snap.models || []).filter(function (m) { return !ui.vtype || (snap.packages || []).some(function (p) { return forType(p) && modelOf(p) === m; }); });
+    var b = lane();
+    return ((b ? b.models : snap.models) || []).filter(function (m) { return !ui.vtype || packages().some(function (p) { return forType(p) && modelOf(p) === m; }); });
   }
   function pkgsOf(model) {
-    return (snap.packages || []).filter(function (p) { return forType(p) && (!model || modelOf(p) === model); })
+    return packages().filter(function (p) { return forType(p) && (!model || modelOf(p) === model); })
       .sort(function (a, b) { return (a.sortOrder || 0) - (b.sortOrder || 0) || a.price - b.price; });
   }
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.add('hidden'); }, 4000); }
-  function pkg() { return (snap.packages || []).filter(function (p) { return forType(p) && String(p.id) === String(ui.pkgId); })[0]; }
+  function pkg() { return packages().filter(function (p) { return forType(p) && String(p.id) === String(ui.pkgId); })[0]; }
   function total() {
     var p = pkg(); if (!p) return 0;
     return p.price + (p.options || []).reduce(function (a, o) { return a + (ui.opts[o.code] ? o.price : 0); }, 0);
@@ -121,7 +128,7 @@
   function resetLocal() {
     ui.screen = 'attract'; ui.model = null; ui.pkgId = null; ui.opts = {}; ui.plate = ''; ui.phone = ''; ui.field = 'plate'; ui.plateTouched = false; ui.plateFromCamera = false;
     ui.cam = null; ui.plateOk = false; ui.ownerName = ''; ui.ownerDone = false; ui.ownerForced = false; ui.ofield = 'name'; ui.wantPay = false;
-    ui.vtype = null; ui.vtypeFromCam = false; ui.vtypeAsked = false; ui.plateSkipped = false; ui.bayPick = 0; ui.camBay = 0;
+    ui.vtype = null; ui.vtypeFromCam = false; ui.vtypeAsked = false; ui.plateSkipped = false; ui.bayPick = 0; ui.camBay = 0; ui.lane = 0;
   }
 
   // ---------- Biển số camera đọc và thông tin chủ xe ----------
@@ -153,8 +160,19 @@
     ui.demoFired = true;
     var kind = ui.demoNext || 'known';
     ui.demoNext = kind === 'known' ? 'new' : 'known';
-    K.demoDetect(kind);
+    demoRead(kind);
     try { raw = JSON.parse(K.snapshot()) || raw; snap = raw.mode === 'shared' ? S.view(raw, focus) : raw; } catch (e) { }
+  }
+  /** Mô hình 2: khách quen vào làn trống đầu tiên, xe chưa đăng ký vào làn trống cuối cùng, để thử được cả hai loại khoang. */
+  function demoLane(kind) {
+    var free = (snap.bays || []).filter(function (b) { return b.status === 'free'; }), empty = free.filter(function (b) { return !b.waitPlate; });
+    if (empty.length) free = empty;
+    return free.length ? free[kind === 'known' ? 0 : free.length - 1].no : 0;
+  }
+  function demoRead(kind) {
+    if (!snap.shared) return K.demoDetect(kind);
+    var no = demoLane(kind);
+    return !!no && withBay(no, function () { return K.demoDetect(kind); });
   }
   /** Che họ tên như máy chủ che tên khách quen: TRAN THI BINH thành TRAN T. B. (OWNER-04). */
   function maskName(n) { var w = String(n || '').replace(/^ +| +$/g, '').split(/ +/); return w[0] + w.slice(1).map(function (x) { return ' ' + x.charAt(0) + '.'; }).join(''); }
@@ -167,8 +185,21 @@
   }
   function nameOk(n) { n = String(n || '').replace(/\s+/g, ' ').replace(/^ | $/g, ''); return n.replace(/ /g, '').length >= 2 && n.length <= 60; }
   function phoneOk(p) { return /^0\d{9}$/.test(p || ''); }
+  // Các lần đọc đã được mời rồi. Khách bỏ đi thì không tự mời lại mãi, để tới lượt xe đang chờ ở làn khác.
+  var seenIds = [];
+  function wasSeen(id) { return seenIds.indexOf(id) >= 0; }
+  function markSeen(id) { if (!wasSeen(id)) { seenIds.push(id); if (seenIds.length > 50) seenIds.shift(); } }
+  /** Khách tự chạm bắt đầu: xe chưa được mời trước, nếu không thì xe vừa tới sau cùng. */
+  function nextCarOf(cars) { return cars.filter(function (d) { return !wasSeen(d.id); })[0] || cars[cars.length - 1] || null; }
+  /** Xe tới lượt được mời: xe tới trước mà chưa được mời. */
+  function nextCar() {
+    var l = snap.shared ? snap.waiting || [] : snap.detected ? [snap.detected] : [];
+    return l.filter(function (d) { return d.id && !wasSeen(d.id); })[0] || null;
+  }
   function useCam(d) {
-    ui.camSeen = d.id; ui.cam = d; ui.camBay = d.entrance ? 0 : d.bay || 0;   // camera lối vào chung thấy xe thì chưa biết xe ở khoang nào
+    markSeen(d.id); ui.cam = d; ui.lane = d.entrance || d.laneOpen === false ? 0 : d.bay || 0;
+    if (d.laneOpen === false && !d.entrance) toast('Khoang ' + d.bay + ' đang tạm ngưng. Mời quý khách chọn khoang khác.');
+    ui.camBay = d.entrance ? 0 : d.bay || 0;   // camera lối vào chung thấy xe thì chưa biết xe ở khoang nào
     ui.plate = d.plateNumber || ''; ui.plateFromCamera = true; ui.plateOk = !d.needsConfirmation;
     // Xe đã đăng ký: máy chủ biết loại xe, không hỏi lại (VEH-02).
     if (!ui.vtype && d.vehicleType && vtypes().indexOf(d.vehicleType) >= 0) { ui.vtype = d.vehicleType; ui.vtypeFromCam = true; }
@@ -192,11 +223,11 @@
   }
   /** Camera vừa đọc được biển số mới: đang ở màn hình chờ thì tự chuyển bước (ANPR-06); đang chọn gói thì gắn biển số vào. */
   function watchCam() {
-    var d = snap.detected;
+    var d = nextCar();
     if (focus || snap.allBusy) return;   // mọi khoang đang bận: chưa mời xe sau chọn gói
-    if (!d || !d.id || d.id === ui.camSeen || snap.session || snap.blockReason || snap.setup || snap.startError) return;
+    if (!d || snap.session || snap.blockReason || snap.setup || snap.startError) return;
     if (ui.screen === 'attract' || ui.screen === 'scan') { resetLocal(); useCam(d); ui.lastTouch = Date.now(); proceed(); }
-    else if (!ui.cam && !ui.plateTouched && (ui.screen === 'vtype' || ui.screen === 'model' || ui.screen === 'packages')) {
+    else if (!snap.shared && !ui.cam && !ui.plateTouched && (ui.screen === 'vtype' || ui.screen === 'model' || ui.screen === 'packages')) {
       useCam(d);
       if (ui.screen === 'vtype' && ui.vtype) proceed();   // xe đã đăng ký: biết loại xe rồi, không cần khách chọn
     }
@@ -214,12 +245,16 @@
     resetLocal();
     ui.model = l.model; ui.pkgId = l.pkgId; ui.opts = l.opts; ui.plate = l.plate; ui.phone = l.phone; ui.cam = l.cam;
     ui.plateTouched = l.plateTouched; ui.plateFromCamera = l.plateFromCamera; ui.plateOk = true;
-    ui.vtype = l.vtype || null; ui.vtypeAsked = !!l.vtypeAsked; ui.bayPick = l.bay || 0;
+    ui.vtype = l.vtype || null; ui.vtypeAsked = !!l.vtypeAsked; ui.bayPick = l.bay || 0; ui.lane = l.lane || 0;
     if (why === 'OWNER_INVALID') { ui.ownerName = l.ownerName || ''; toast('Thông tin chủ xe chưa đúng. Vui lòng kiểm tra lại họ tên và số điện thoại.'); }
     ui.ownerForced = true; ui.wantPay = true; ui.lastTouch = Date.now();
     proceed();
   }
   function doPay() {
+    if (snap.shared && !ui.bayPick && ui.lane) {   // xe đang đứng ở khoang này rồi (ANPR-13)
+      if ((lane() || {}).salesOpen) ui.bayPick = ui.lane;
+      else { toast('Khoang ' + ui.lane + ' vừa ngưng phục vụ, vui lòng chọn khoang khác'); ui.lane = 0; if (!pkg()) { ui.wantPay = false; ui.model = null; proceed(); return; } }
+    }
     if (snap.shared && !ui.bayPick) { ui.screen = 'bay'; return; }   // STA-03: chọn khoang trước khi tạo lượt
     var codes = Object.keys(ui.opts).filter(function (k) { return ui.opts[k]; });
     var first = (snap.methods || ['vietqr'])[0];
@@ -227,7 +262,7 @@
     var opts = {}; codes.forEach(function (k) { opts[k] = true; });
     var p = pkg(), vtype = (p && p.vehicleType) || ui.vtype || '';
     ui.last = { model: ui.model, pkgId: ui.pkgId, opts: opts, plate: ui.plate, phone: ui.phone, cam: ui.cam, plateTouched: ui.plateTouched, plateFromCamera: ui.plateFromCamera, ownerName: owner,
-      vtype: ui.vtype, vtypeAsked: ui.vtypeAsked, bay: ui.bayPick };
+      vtype: ui.vtype, vtypeAsked: ui.vtypeAsked, bay: ui.bayPick, lane: ui.lane };
     var bay = ui.bayPick, camId = ui.cam && ui.cam.id;
     if (snap.shared && !K.useBay(bay)) { toast('Khoang này không dùng được, vui lòng chọn khoang khác'); ui.bayPick = 0; ui.screen = 'bay'; return; }
     // Nói rõ khách đang dùng lần đọc nào: lúc này camera có thể đã đọc sang xe đứng sau (ANPR-12).
@@ -236,7 +271,7 @@
     var err = K.select(String(ui.pkgId), JSON.stringify(codes), (snap.methods || []).indexOf('vietqr') >= 0 ? 'vietqr' : first, ui.plate, ui.phone, owner, vtype);
     if (snap.shared) {
       if (!err) { if (camId) K.releaseDetection(camId); setFocus(bay); return; }
-      K.useBay(0); ui.bayPick = 0;
+      K.useBay(0); ui.bayPick = 0; ui.lane = 0;
       // Khoang vừa có người khác vào hoặc vừa gặp sự cố: giữ gói đã chọn, mời chọn khoang khác.
       if (BLOCK[err] || err === 'session_active') { toast('Khoang ' + bay + ' vừa bận, vui lòng chọn khoang khác'); ui.screen = 'bay'; return; }
     }
@@ -294,8 +329,8 @@
   function tile(b, act, cls, note) {
     var left = b.remainingS != null ? '<div class="tl">' + mmss(b.remainingS) + '</div>' : '';
     return '<div class="tile st-' + b.status + (cls ? ' ' + cls : '') + '"' + (act ? ' data-act="' + act + '" data-id="' + b.no + '"' : '') + '>' +
-      '<div class="tn">' + b.no + '</div><div class="ti"><div class="ts">' + (note || BAY_TEXT[b.status]) + '</div>' + left +
-      '<div class="tm">' + (b.plate ? esc(fmtPlate(b.plate)) : modelText(b.models)) + '</div></div></div>';
+      '<div class="tn">' + b.no + '</div><div class="ti"><div class="ts">' + (note || (b.waitPlate ? 'Xe đang chờ' : BAY_TEXT[b.status])) + '</div>' + left +
+      '<div class="tm">' + (b.plate || b.waitPlate ? esc(fmtPlate(b.plate || b.waitPlate)) : modelText(b.models)) + '</div></div></div>';
   }
   function tilesCls(n) { return 'tiles' + (n > 4 ? ' many' : ''); }
 
@@ -316,7 +351,7 @@
     } else {
       var free = bays.filter(function (b) { return b.status === 'free'; }).length, d = snap.detected;
       head = '<div class="center hero" data-act="start">' + (d ? '<p class="sub">Xin kính chào quý khách' + (d.customerName ? ' ' + esc(d.customerName) : '') + ' <b>' + esc(d.displayPlate || d.plateNumber) + '</b></p>' : '') +
-        '<h1>Mời quý khách rửa xe</h1><p class="sub">' + free + ' khoang đang trống. Chọn gói, trả tiền tại đây rồi chạy xe vào khoang.</p>' +
+        '<h1>Mời quý khách rửa xe</h1><p class="sub">' + free + ' khoang đang trống. ' + (hasCamera() ? 'Chạy xe vào làn, camera tự nhận diện biển số rồi mời quý khách chọn gói tại đây.' : 'Chọn gói, trả tiền tại đây rồi chạy xe vào khoang.') + '</p>' +
         '<button class="big pulse mt2" data-act="start">Chạm để bắt đầu</button>' + demoArrive() + '</div>';
     }
     return call + head + map + (bays.some(function (b) { return b.hasSession; }) ? '<p class="small foot">Quý khách đang rửa: chạm vào số khoang của mình để mở lại lượt.</p>' : '');
@@ -358,7 +393,7 @@
     var top = d
       ? '<p class="sub">Xin kính chào quý khách' + (d.customerName ? ' ' + esc(d.customerName) : '') + '</p><div class="plate">' + esc(d.displayPlate || d.plateNumber) + '</div>'
       : '<div class="icon">' + (cam ? '📷' : '🚗') + '</div>';
-    var title = d ? (both ? 'Rửa xe' : self ? 'Tự rửa xe' : 'Rửa xe tự động') : cam ? 'Mời quý khách chạy xe vào' : 'Xin kính chào quý khách';
+    var title = d ? (both ? 'Rửa xe' : self ? 'Tự rửa xe' : 'Rửa xe tự động') : cam ? 'Mời quý khách chạy xe vào làn' : 'Xin kính chào quý khách';
     var sub = d ? '' : cam ? 'Camera sẽ tự nhận diện biển số xe' : 'Chạm để bắt đầu, nhập biển số xe rồi chọn dịch vụ';
     return '<div class="center" data-act="start">' + top + '<h1>' + title + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') +
       '<p class="small mt2">1. Nhận diện xe · 2. Chọn dịch vụ: ' + svc + ' · 3. Thanh toán · 4. Rửa xe</p>' +
@@ -384,7 +419,7 @@
   function vVtype() {
     var cards = vtypes().map(function (t) {
       var info = VTYPES[t] || { name: t, icon: '🚘' };
-      var ps = (snap.packages || []).filter(function (p) { return p.vehicleType === t; });
+      var ps = packages().filter(function (p) { return p.vehicleType === t; });
       var from = ps.reduce(function (a, p) { return a == null || p.price < a ? p.price : a; }, null);
       return '<div class="model vt' + (ui.vtype === t ? ' sel' : '') + '" data-act="vtype" data-id="' + esc(t) + '"><div class="mi">' + info.icon + '</div>' +
         '<div class="name">' + info.name + '</div><div class="from">' + (from != null ? 'Từ ' + vnd(from) : '') + '</div></div>';
@@ -428,15 +463,17 @@
     var name = camPlate() && ui.cam.registered && ui.cam.customerName ? ui.cam.customerName
       : ownerMode() !== 'off' && ui.ownerDone && nameOk(ui.ownerName) ? maskName(ui.ownerName) : '';
     return '<div class="greet"><div class="hi">Xin kính chào quý khách' + (name ? ' <b>' + esc(name) + '</b>' : '') + '</div>' +
-      '<div class="tags"><span class="pl">' + (camPlate() ? '📷 ' : '') + esc(fmtPlate(ui.plate)) + '</span>' + (vt ? '<span class="vt">' + vt + '</span>' : '') + '</div></div>';
+      '<div class="tags"><span class="pl">' + (camPlate() ? '📷 ' : '') + esc(fmtPlate(ui.plate)) + '</span>' + (vt ? '<span class="vt">' + vt + '</span>' : '') +
+      (lane() ? '<span class="vt">Khoang ' + ui.lane + '</span><button class="quiet lanebtn" data-act="changeBay">Đổi khoang</button>' : '') + '</div></div>';
   }
 
   /** Chế độ thử: nút đỏ THỬ giả lập xe chạy vào và camera đọc biển khách quen hay xe chưa đăng ký (ANPR-10). */
   function demoButtons(note) {
     if (!snap.demo || !hasCamera() || !K || !K.demoDetect) return '';
+    function at(kind) { var n = snap.shared ? demoLane(kind) : 0; return n ? ' vào làn ' + n : ''; }
     return '<div class="demoscan mt3"><p class="small">' + note + '</p>' +
-      '<div class="row choices"><button class="bad" data-act="demoDetect" data-id="known">THỬ: khách quen <span class="nw">51K-123.45</span></button>' +
-      '<button class="bad" data-act="demoDetect" data-id="new">THỬ: xe chưa đăng ký <span class="nw">30A-999.99</span></button></div></div>';
+      '<div class="row choices"><button class="bad" data-act="demoDetect" data-id="known">THỬ: khách quen' + at('known') + ' <span class="nw">51K-123.45</span></button>' +
+      '<button class="bad" data-act="demoDetect" data-id="new">THỬ: xe chưa đăng ký' + at('new') + ' <span class="nw">30A-999.99</span></button></div></div>';
   }
   function demoScan() { return demoButtons('CHẾ ĐỘ THỬ: không có camera thật, camera giả lập tự đọc biển số sau ' + DEMO_CAMERA_S + ' giây.'); }
   function demoArrive() { return demoButtons('CHẾ ĐỘ THỬ: bấm để giả lập xe chạy vào và camera đọc biển số.'); }
@@ -771,10 +808,16 @@
         if (snap.blockReason || snap.allBusy) break;
         // Có biển số camera đọc thì dùng luôn. Trạm bán cả hai hình thức thì hỏi khách trước; chỉ một hình thức thì vào thẳng danh sách gói.
         resetLocal();
-        if (snap.detected && snap.detected.id) useCam(snap.detected);
+        if (snap.shared) {
+          // Chạm vào ô một khoang: chỉ lấy biển số của xe đứng ở khoang đó (hoặc ở lối vào chung), không lấy xe của làn khác.
+          var no = parseInt(id, 10) || 0, cars = (snap.waiting || []).filter(function (d) { return !no || d.entrance || d.bay === no; });
+          var own = cars.filter(function (d) { return no && !d.entrance; })[0] || nextCarOf(cars);
+          if (own) useCam(own); else ui.camBay = no;
+        } else if (snap.detected && snap.detected.id) useCam(snap.detected);
         proceed();
         break;
       case 'home': resetLocal(); break;
+      case 'changeBay': ui.lane = 0; ui.model = null; ui.pkgId = null; ui.opts = {}; ui.wantPay = false; proceed(); break;
       case 'bay': ui.bayTap = parseInt(id, 10); break;
       case 'bayOk': if (!ui.bayShown) break; ui.bayPick = ui.bayShown; ui.bayTap = 0; doPay(); break;
       case 'minimize': if (focus) { setFocus(0); toast('Đã giữ lượt ở khoang này. Chạm số khoang để mở lại.'); } break;
@@ -801,7 +844,7 @@
         break;
       case 'plateManual': ui.plate = ''; ui.field = 'plate'; ui.screen = 'plateFix'; break;
       case 'demoDetect':
-        if (!snap.demo || !K.demoDetect || !K.demoDetect(id)) { toast('Không giả lập được'); break; }
+        if (!snap.demo || !K.demoDetect || !demoRead(id)) { toast('Không giả lập được'); break; }
         ui.demoFired = true; ui.demoNext = id === 'known' ? 'new' : 'known';
         break;
       case 'plateSkip':

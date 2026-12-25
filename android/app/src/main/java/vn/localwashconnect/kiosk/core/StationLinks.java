@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
  */
 public final class StationLinks {
     public static final int DEFAULT_PORT = 8099;
-    static final long REPEAT_MS = 60_000, HOLD_MS = 120_000;
+    static final long REPEAT_MS = 60_000, HOLD_MS = 600_000, HANDED_MS = 5_000, STALE_MS = 120_000;
+    static final int HELD_MAX = 8;
 
     /** Khai báo của một khoang trong Cài đặt. */
     public static final class BaySpec {
@@ -55,7 +56,11 @@ public final class StationLinks {
     });
     private final KioskLog log;
     private final PlateServer server;
-    private PlateRead held; private long heldAt;   // xe ở lối vào khi mọi khoang đang bận
+    /** Xe ở lối vào chung đang chờ tới lượt, xe tới trước đứng trước. */
+    private final java.util.ArrayDeque<Held> held = new java.util.ArrayDeque<>();
+    /** Khoang nào đang hỏi máy chủ giúp xe nào ở lối vào. */
+    private final Map<Integer, Held> handed = new HashMap<>();
+    private static final class Held { final PlateRead read; final long at; Held(PlateRead r, long at) { read = r; this.at = at; } }
     private volatile String strangerIp; private volatile long strangerAt;
     private volatile Thread watcher;
 
@@ -118,23 +123,43 @@ public final class StationLinks {
             if (b != null && b.agent != null) b.agent.onPlateRead(r, false);
             return;
         }
-        if (!toFreeBay(r)) synchronized (this) { held = r; heldAt = now; }
-    }
-
-    /** Camera lối vào chung: khoang trống đầu tiên hỏi máy chủ giúp. Khách chọn khoang nào thì lần đọc chuyển sang khoang đó. */
-    private boolean toFreeBay(PlateRead r) {
-        for (BayGroup.Bay b : group.all())
-            if (b.agent != null && b.agent.snapshot().optBoolean("salesOpen")) { b.agent.onPlateRead(r, true); return true; }
-        return false;
-    }
-
-    private void releaseHeld() {
-        PlateRead r;
         synchronized (this) {
-            if (held != null && System.currentTimeMillis() - heldAt > HOLD_MS) held = null;
-            r = held;
+            for (java.util.Iterator<Held> i = held.iterator(); i.hasNext(); ) if (i.next().read.plate.equals(r.plate)) i.remove();
+            if (toFreeBay(r)) return;
+            while (held.size() >= HELD_MAX) held.removeFirst();
+            held.addLast(new Held(r, now));
         }
-        if (r != null && toFreeBay(r)) synchronized (this) { if (held == r) held = null; }
+    }
+
+    /**
+     * Camera lối vào chung: một khoang trống hỏi máy chủ giúp. Khách chọn khoang nào thì lần đọc chuyển sang khoang đó.
+     * Mỗi khoang chỉ giữ một xe, để nhiều xe vào liền nhau đều được mời (ANPR-14).
+     */
+    private synchronized boolean toFreeBay(PlateRead r) {
+        long now = System.currentTimeMillis();
+        BayGroup.Bay pick = null, oldest = null;
+        long oldestAt = Long.MAX_VALUE;
+        for (BayGroup.Bay b : group.all()) {
+            JSONObject snap = b.agent == null ? null : b.agent.snapshot();
+            if (snap == null || !snap.optBoolean("salesOpen")) continue;
+            Held h = handed.get(b.no);
+            JSONObject d = snap.optJSONObject("detected");
+            if (h != null && h.read.plate.equals(r.plate) && (d != null || now - h.at < HANDED_MS)) { pick = b; break; }   // đọc lại rõ hơn: vẫn khoang đó
+            if (d == null && (h == null || now - h.at >= HANDED_MS)) { if (pick == null) pick = b; }
+            // Xe được mời đã lâu mà không ai mua, có thể đã đi: nhường chỗ cho xe sau.
+            else if (h != null && d != null && d.optBoolean("entrance") && now - h.at > STALE_MS && h.at < oldestAt) { oldest = b; oldestAt = h.at; }
+        }
+        if (pick == null) pick = oldest;
+        if (pick == null) return false;
+        handed.put(pick.no, new Held(r, now));
+        pick.agent.onPlateRead(r, true);
+        return true;
+    }
+
+    private synchronized void releaseHeld() {
+        long now = System.currentTimeMillis();
+        while (!held.isEmpty() && now - held.peekFirst().at > HOLD_MS) held.removeFirst();
+        while (!held.isEmpty() && toFreeBay(held.peekFirst().read)) held.removeFirst();
     }
 
     // ----- Camera còn sống không -----

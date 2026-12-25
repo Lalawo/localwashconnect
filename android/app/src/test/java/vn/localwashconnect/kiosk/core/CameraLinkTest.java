@@ -309,4 +309,41 @@ public class CameraLinkTest extends AgentTestBase {
         assertEquals(5, StationLinks.number("Khoang 5", 1));
         assertEquals(1, StationLinks.number("Khu tự rửa", 1));
     }
+
+    /** ANPR-14: xe vào làn khi khách trước đang rửa, chờ lâu hơn hạn thường, vẫn được mời ngay khi khoang trống. */
+    @Test public void queuedCarIsGreetedWhenTheBayFrees() throws Exception {
+        DemoBackend be = new DemoBackend();
+        be.stageScale = 0.1; be.ownerInfo = "off";
+        KioskSettings s = fast();
+        s.anprMaxAgeS = 2;
+        driverCash = false;
+        Rig r = rig(be, null, new PlcSimulator(60), s);
+        waitSalesOpen(r);
+        assertNull(r.agent.select("SELF_BASIC", Collections.emptyList(), "vietqr", "51K12345", null));
+        waitState(r, Agent.AWAITING_PAYMENT, 5000);
+        r.agent.onPlateRead(PlateRead.of("30A99999", 98, "sau", ""), false);
+        Thread.sleep(2600);
+        r.agent.demoSimulatePayment();
+        waitState(r, Agent.SELF_READY, 5000);
+        r.agent.selfStart();
+        waitState(r, Agent.WASHING, 5000);
+        assertNull(r.agent.staffEndSession());
+        waitFor("mời xe đang chờ", 8000, () -> "30A99999".equals(detected(r)));
+        waitFor("không ai mua thì hết hạn", 6000, () -> detected(r) == null);
+    }
+
+    /** ANPR-14: hai xe vào liền nhau ở lối vào chung đều được giữ; hết chỗ thì xe sau chờ tới khi có khoang. */
+    @Test public void entranceKeepsEveryWaitingCar() throws Exception {
+        DemoBackend st = new DemoBackend();
+        Rig a = bayRig(new DemoBackend(st), 1), b = bayRig(new DemoBackend(st), 2);
+        waitSalesOpen(a); waitSalesOpen(b);
+        links = new StationLinks(group(a, b), Arrays.asList(spec(1, ""), spec(2, "")), "127.0.0.1", 0, KioskLog.STDOUT);
+        links.start();
+        for (String p : new String[]{"51K12345", "30A99999", "59X112345"}) links.onMessage("127.0.0.1", "/", "licensePlate=" + p + "&confidenceLevel=99", null);
+        waitFor("hai xe đầu", 3000, () -> "51K12345".equals(detected(a)) && "30A99999".equals(detected(b)));
+        Thread.sleep(2500);
+        assertEquals("xe thứ ba không đẩy xe trước ra", "51K12345", detected(a));
+        a.agent.releaseDetection(cam(a).optString("id"));
+        waitFor("tới lượt xe thứ ba", 9000, () -> "59X112345".equals(detected(a)));
+    }
 }

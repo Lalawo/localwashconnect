@@ -348,3 +348,5 @@ h2 .pl { background: #fff; color: #0b1c33; border-radius: calc(var(--u) * 1); pa
 
 /* Bảng liên kết thiết bị (LNK-02) */
 .link{margin:6px 0;line-height:1.5}
+/* Đổi khoang khi xe đã đứng trong làn (ANPR-13) */
+.lanebtn{margin-left:14px;min-height:44px;padding:6px 18px;font-size:18px}

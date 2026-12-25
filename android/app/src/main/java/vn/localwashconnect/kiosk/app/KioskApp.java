@@ -312,6 +312,8 @@ public final class KioskApp extends Application {
         set.softwareVersion = versionName();
         set.bayButtons = bayButtons();
         set.bayNumber = number;
+        // Màn hình dùng chung có thể đang bận với khách khoang khác: xe đã vào làn được chờ lâu hơn (ANPR-14).
+        if (shared) set.anprMaxAgeS = 600;
         Backend backend = demo != null ? demo : new HttpBackend(p.getString("backendUrl", "").trim(), token, set.softwareVersion, 10000);
         String kind = p.getString("driver", "simulator");
         // Mỗi xung của máy nhận tiền giấy ứng với bao nhiêu đồng (thường 1.000, 5.000 hoặc 10.000 tùy cách cài máy nhận tiền).

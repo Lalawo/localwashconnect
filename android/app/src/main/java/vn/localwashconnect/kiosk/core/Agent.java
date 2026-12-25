@@ -110,6 +110,7 @@ public final class Agent {
     private boolean linkGiven, linkMoved;
     private volatile String washedPlate;   // xe vừa rửa xong, có thể còn đang chạy ra
     private volatile long washedAt;
+    private long queueFrom, queueUntil;    // xe đọc được từ queueFrom (giờ máy chủ) còn được mời tới queueUntil (đồng hồ đơn điệu)
     private volatile Boolean cameraOk;     // null = không khai báo hoặc chưa biết
     // Tự rửa: chức năng thiết bị đang bật theo lệnh gần nhất đã được xác nhận
     private boolean fnKnown = false;       // sau khi khởi động chưa biết van nào đang mở: phải tắt hết trước
@@ -717,6 +718,8 @@ public final class Agent {
         store.saveSession(sid, state, data, true, "closed");
         // Chỉ khi khách đã trả tiền. Khách hủy hoặc hết giờ trả tiền thì vẫn được chào lại.
         if (COMPLETED.equals(state) || FAULTED.equals(state) || ABANDONED.equals(state)) { washedAt = mono(); washedPlate = J.str(data, "plateNumber"); }
+        long began = parseTime(J.str(data, "createdAt"));
+        queueFrom = began > 0 ? began : srv(); queueUntil = mono() + set.anprMaxAgeS * 1000L;
         sid = null; state = null; data = null;
         lastProgressStep = -1;
         if (pendingClockOffset != null) { clockOffsetMs = pendingClockOffset; clockSynced = true; pendingClockOffset = null; }
@@ -1682,9 +1685,10 @@ public final class Agent {
         sendPlateRead();
         if (inflightAnpr || sid != null || config == null || now < anprRetryAt) return;
         inflightAnpr = true;
+        final int maxAge = now < queueUntil ? Math.max(set.anprMaxAgeS, set.anprQueueS) : set.anprMaxAgeS;
         net.execute(() -> {
             JSONObject d = null; ApiException err = null;
-            try { d = backend.getLatestPlate(set.anprMaxAgeS); } catch (ApiException e) { err = e; }
+            try { d = backend.getLatestPlate(maxAge); } catch (ApiException e) { err = e; }
             final JSONObject fd = d; final ApiException fe = err;
             post(() -> {
                 inflightAnpr = false;
@@ -1707,6 +1711,7 @@ public final class Agent {
         if (plate == null || id != null && id.equals(usedAnprEventId) || isServing(plate)) { detection = null; return; }
         if (id != null && id.equals(entranceEventId)) J.put(d, "entrance", true);
         detection = d;
+        currentDetection();
     }
 
     /** Lần đọc giao diện đưa lại, về cùng dạng với lần đọc của máy chủ. */
@@ -1722,7 +1727,9 @@ public final class Agent {
     private JSONObject currentDetection() {
         if (detection == null) return null;
         long at = parseTime(J.str(detection, "capturedAt"));
-        if (at > 0 && srv() - at > set.anprMaxAgeS * 1000L) { detection = null; return null; }
+        // Xe vào làn lúc khách trước còn đang rửa thì vẫn đứng chờ ở đó: chưa tính là quá hạn.
+        boolean queued = mono() < queueUntil && at >= queueFrom && srv() - at <= set.anprQueueS * 1000L;
+        if (at > 0 && srv() - at > set.anprMaxAgeS * 1000L && !queued) { detection = null; return null; }
         return detection;
     }
 

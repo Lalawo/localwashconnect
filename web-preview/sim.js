@@ -401,7 +401,8 @@
     function step() {
       var t = now(), guard = 0;
       if (notice && t - noticeAt > T.noticeMs) notice = null;
-      if (detected && t - detected.at > T.anprMaxAgeS * 1000) detected = null;
+      if (detected && s) detected.at = t;   // xe đang chờ khách trước rửa xong: chưa tính là quá hạn (ANPR-14)
+      if (detected && t - detected.at > (opts.bayNo ? 600 : T.anprMaxAgeS) * 1000) detected = null;
       // Máy rửa
       if (m.state === 'washing' && washPos().t >= planTotal(m.plan)) { m.test = false; setMachine('done'); }
       if (m.state === 'done' && !m.holdCar && t - m.t0 >= T.doneToReadyMs && (!s || s.state !== 'WASHING')) carLeft(t);
@@ -725,10 +726,10 @@
        */
       detectPlate: function (kind) {
         step();
-        if (s) return 'Đang có lượt rửa. Camera chỉ chào khách khi màn hình đang chờ.';
         if (!anprOn) return 'Trạm đang không có camera. Bật lại camera ở phần Camera đọc biển số.';
         var plate = kind === 'new' ? '30A99999' : kind === 'unsure' ? '51K12845' : !kind || kind === 'known' ? '51K12345' : normPlate(kind);
         if (!plate) return 'Biển số không hợp lệ';
+        if (s && s.plateNumber === plate) return 'Xe này đang được phục vụ nên camera đọc lại cũng không mời.';
         var name = owners[plate];
         detected = { id: 'anpr-web-' + (opts.bayNo || 1) + '-' + (++anprSeq), plateNumber: plate, displayPlate: displayPlate(plate), needsConfirmation: kind === 'unsure',
           customerName: name ? maskName(name) : null, at: now(), capturedAt: new Date(now()).toISOString(), confidence: kind === 'unsure' ? 72 : 96 };

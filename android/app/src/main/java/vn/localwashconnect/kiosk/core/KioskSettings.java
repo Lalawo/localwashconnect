@@ -19,6 +19,8 @@ public final class KioskSettings {
     public int recoveryWaitS = 20;
     public long anprPollMs = 3000;
     public int anprMaxAgeS = 180;
+    /** Xe vào làn khi khoang còn bận với khách trước: nhớ biển số tối đa ngần này giây để mời ngay khi khoang trống (ANPR-14). Máy chủ cho tối đa 900. */
+    public int anprQueueS = 900;
 
     // ----- Tự rửa -----
     /** Đã trả tiền mà quá ngần này giây không bấm Bắt đầu thì bỏ dở lượt (máy chủ ghi credit). */

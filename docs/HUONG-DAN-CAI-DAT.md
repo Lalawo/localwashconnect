@@ -129,6 +129,11 @@ WashConnect chỉ báo cho kiosk các lần đọc ở chiều xe vào.
 Hikvision, Dahua), và phải hỏi người bán xác nhận camera đọc được biển số **Việt Nam**, gồm cả biển xe máy nếu trạm rửa xe máy. Camera
 thường chỉ dùng được khi có thêm một máy chạy phần mềm đọc biển số gửi kết quả về màn hình.
 
+**Xe vào làn là quy trình tự chạy.** Mô hình 1: camera đọc biển số thì màn hình tự sang chọn dịch vụ. Mô hình 2, mỗi khoang một camera: xe vào làn
+nào thì màn hình tự mở gói của khoang đó, không hỏi chọn khoang; nhiều xe cùng vào thì mời lần lượt. Mô hình 2 với một camera ở lối vào
+chung: màn hình tự mở danh sách gói và khách chọn khoang trước khi trả tiền. Xe vào khi khách trước chưa xong thì được nhớ và mời khi tới lượt.
+Khách vẫn phải chọn gói và trả tiền. Khoang tự rửa thì khách bấm Bắt đầu; máy rửa tự động tự chạy khi đã nhận tiền.
+
 Cài camera:
 
 1. Lắp camera cùng mạng nội bộ với màn hình và đặt IP cố định cho cả hai. Mỗi khoang một camera nhìn vào đầu xe. Mô hình 2 cũng dùng được một camera ở lối vào chung.
