@@ -141,7 +141,7 @@ biến `PORT`, nếu không có thì dùng `3000`.
 
 ## Cho người làm kỹ thuật
 
-- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `station.js`, `qrcode.js` (lấy từ
+- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `station.js`, `art.js`, `qrcode.js` và phông chữ `.woff2` (lấy từ
   `android/app/src/main/assets/ui`) và `sim.js`. Có `/healthz`.
 - `web-preview/sim.js`: bộ giả lập đóng vai `window.Kiosk` (trong ứng dụng thật là `KioskBridge.java`). Không nằm trong APK.
 - `npm test`: kiểm thử bộ giả lập và máy chủ web. `npm run export-web`: xuất bản file tĩnh ra `web-preview/dist`.
