@@ -126,15 +126,15 @@ trong khoảng 10 giây.
 
 ## Bước 5b. Camera nhận diện biển số (không bắt buộc)
 
-Nhận diện xe là **bước 1** trên màn hình kiosk (thanh bước: 1. Nhận diện xe, 2. Chọn dịch vụ, 3. Thanh toán, 4. Rửa xe). Màn hình
+Nhận diện xe là **bước 1** trên màn hình kiosk (thanh bước: 1. Nhận diện xe, 2. Xác nhận, 3. Chọn dịch vụ, 4. Thanh toán, 5. Rửa xe, 6. Xong, xe ra). Màn hình
 chờ mời khách chạy xe vào. Có camera đọc biển số (ANPR) ở lối vào thì khách **không phải nhập biển số** và không phải chạm để bắt
-đầu: xe vừa vào, camera đọc được biển số là kiosk tự chuyển sang bước tiếp theo.
+đầu: xe vừa vào, camera đọc được biển số là kiosk hiện biển số, khách chỉ cần bấm **Xác nhận**.
 
 | Camera đọc được | Kiosk làm gì |
 | --- | --- |
 | Biển số của khách quen (đã đăng ký trên WashConnect) | Chào **"Xin kính chào quý khách NGUYEN V. A."** (tên đã che) kèm biển số, rồi mời chọn Tự rửa hay Rửa tự động |
 | Biển số chưa đăng ký | Báo xe chưa đăng ký và mời **đăng ký họ tên chủ xe và số điện thoại** (gõ không dấu, như tên trên thẻ ngân hàng). Khách bấm **Đăng ký và tiếp tục** là đồng ý cho trạm lưu. Kiosk chào bằng tên vừa đăng ký rồi mời chọn dịch vụ. WashConnect tạo khách và xe khi tạo lượt, lần sau xe đó là khách quen. Mặc định khách phải đăng ký mới đi tiếp được |
-| Biển số nhưng chưa chắc chắn | Hỏi "Đây có đúng biển số xe của quý khách không?". Khách bấm **Đúng**, hoặc **Không phải, sửa lại** rồi sửa bằng bàn phím trên màn hình |
+| Biển số nhưng chưa chắc chắn | Màn hình xác nhận có thêm dòng nhắc so lại với biển số trên xe. Khách bấm **Xác nhận**, hoặc **Sửa biển số** rồi sửa bằng bàn phím trên màn hình |
 | Không đọc được (không có camera, camera hỏng, mất mạng) | Khách chạm để bắt đầu: kiosk hiện "Đang nhận diện biển số xe" và vẫn chờ camera. Khách bấm **Nhập biển số** để gõ biển số ngay ở bước 1. Kiosk chưa biết biển gõ tay đã đăng ký chưa: nếu chưa, WashConnect báo lúc thanh toán và kiosk mời đăng ký trước khi thu tiền. Chỉ khi trạm không bắt buộc thông tin chủ xe thì khách mới bỏ qua được biển số |
 
 Sau đó khách chọn Tự rửa hay Rửa tự động, chọn gói rồi trả tiền như bình thường. Xe đi ra không làm kiosk tự chuyển bước, vì

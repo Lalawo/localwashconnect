@@ -25,9 +25,9 @@ Trên cùng màn hình luôn có dải màu cam ghi "BẢN THỬ TRÊN WEB". Kh�
 
 ## Thử những gì
 
-Màn hình có thanh 4 bước: **1. Nhận diện xe**, **2. Chọn dịch vụ**, **3. Thanh toán**, **4. Rửa xe**. Bước đầu là camera đọc biển số
+Màn hình có thanh 6 bước: **1. Nhận diện xe**, **2. Xác nhận**, **3. Chọn dịch vụ**, **4. Thanh toán**, **5. Rửa xe**, **6. Xong, xe ra**. Bước đầu là camera đọc biển số
 (xem "Camera đọc biển số" bên dưới): khách quen được chào **"Xin kính chào quý khách"**, xe chưa đăng ký thì đăng ký. Trạm thử bán
-cả hai hình thức, nên sau bước 1 khách chọn **Tự rửa** hoặc **Rửa tự động**.
+cả hai hình thức, nên sau khi bấm **Xác nhận** khách chọn **Tự rửa** hoặc **Rửa tự động**.
 
 Bản thử không có camera thật nên **giả định camera đọc được biển số**: chạm **Chạm để bắt đầu**, kiosk hiện "Đang nhận diện biển số
 xe", 2 giây sau camera giả lập đọc biển số, lần lượt khách quen 51K-123.45 rồi xe chưa đăng ký 30A-999.99. Muốn chọn ngay thì bấm

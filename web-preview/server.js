@@ -16,13 +16,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const UI_DIR = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'assets', 'ui');
-const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8' };
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2' };
 // Danh sách cứng: ngoài các file này máy chủ không trả bất cứ thứ gì trong repo.
 const FILES = {
   'style.css': path.join(UI_DIR, 'style.css'),
   'app.js': path.join(UI_DIR, 'app.js'),
   'station.js': path.join(UI_DIR, 'station.js'),
+  'art.js': path.join(UI_DIR, 'art.js'),
   'qrcode.js': path.join(UI_DIR, 'qrcode.js'),
+  ...Object.fromEntries(fs.readdirSync(UI_DIR).filter((f) => f.endsWith('.woff2')).map((f) => [f, path.join(UI_DIR, f)])),
   'sim.js': path.join(__dirname, 'sim.js'),
 };
 const APP_TAG = '<script src="app.js"></script>';
@@ -48,7 +50,7 @@ const HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex, nofollow',
   // Trang chỉ nạp file của chính nó, không gọi ra ngoài. "unsafe-inline" cho style vì thanh tiến độ đặt độ rộng trực tiếp.
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'",
   'Cache-Control': 'no-cache',
 };
 

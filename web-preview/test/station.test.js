@@ -10,7 +10,7 @@ const { createStation, createSim } = require('../sim.js');
 
 const UI = path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'ui');
 const Station = require(path.join(UI, 'station.js'));
-const SRC = ['station.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI, f), 'utf8'));
+const SRC = ['station.js', 'art.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI, f), 'utf8'));
 
 function fakeEl() {
   const set = new Set(['hidden']);
@@ -63,7 +63,7 @@ function rig(opts) {
     buy(model, pkg, bay, plate) {
       // Xe vào làn của khoang nào thì mua ở khoang đó, không phải chọn khoang và không phải chọn hình thức rửa.
       const no = bay || (model === 'AUTOMATIC_WASH' ? st.count : 1);
-      st.bays[no - 1].test.detectPlate(plate || 'known'); r.wait(500);
+      st.bays[no - 1].test.detectPlate(plate || 'known'); r.wait(500); r.click('plateYes');
       r.click('pkg', pkg); r.click('toContact'); r.wait(1000);
     }
   };
@@ -92,7 +92,7 @@ test('STA-02: gói của các khoang gộp lại, mỗi gói nhớ khoang nào l
 
 test('STA-03: gợi ý khoang trống, khách đổi được khoang, lượt tạo ở đúng khoang đã chọn', () => {
   const r = rig();
-  r.st.bays[0].test.detectKnown(); r.wait(500);
+  r.st.bays[0].test.detectKnown(); r.wait(500); r.click('plateYes');
   r.click('changeBay'); r.click('model', 'SELF_WASH'); r.click('pkg', 'SELF_BASIC'); r.click('toContact');
   assert.match(r.text(), /Mời quý khách vào khoang 1/);
   assert.ok(!r.has('bay', 4), 'khoang rửa tự động không chọn được cho gói tự rửa');
@@ -121,7 +121,7 @@ test('STA-03: không còn khoang trống cho gói này thì không cho trả ti�
 
 test('STA-03: khoang vừa có người khác vào thì giữ gói đã chọn và mời chọn khoang khác', () => {
   const r = rig();
-  r.st.bays[0].test.detectKnown(); r.wait(500);
+  r.st.bays[0].test.detectKnown(); r.wait(500); r.click('plateYes');
   r.click('changeBay'); r.click('model', 'SELF_WASH'); r.click('pkg', 'SELF_BASIC'); r.click('toContact');
   r.st.bays[0].test.fault();              // khoang 1 hỏng ngay trước khi khách bấm, màn hình chưa kịp cập nhật
   r.click('bayOk');
@@ -199,7 +199,7 @@ test('STA-01, STA-02: một khoang hỏng không làm trạm ngừng bán; gói 
   r.st.bays[0].test.fault(); r.wait(500);
   assert.match(r.text(), /1 Đang sự cố/);
   assert.ok(r.has('start'), 'khoang 2 vẫn bán');
-  r.st.bays[0].test.detectKnown(); r.wait(500);
+  r.st.bays[0].test.detectKnown(); r.wait(500); r.click('plateYes');
   assert.ok(r.has('pkg', 'BASIC'), 'chỉ còn rửa tự động nên vào thẳng danh sách gói');
   assert.ok(!r.has('pkg', 'SELF_BASIC'));
 });
@@ -271,14 +271,14 @@ test('STA-09: Mô hình 1 ghi số khoang trên màn hình, không có sơ đồ
   const r = rig({ single: '3' });
   assert.match(r.tag(), /KHOANG 3/);
   assert.ok(!r.has('minimize'));
-  r.one.test.detectKnown(); r.wait(500);
+  r.one.test.detectKnown(); r.wait(500); r.click('plateYes');
   r.click('model', 'SELF_WASH'); r.click('pkg', 'SELF_BASIC'); r.click('toContact'); r.wait(1000);
   assert.equal(r.one.test.info().session, 'AWAITING_PAYMENT');
 });
 
 test('ANPR-12: camera khoang 1 đọc biển, khách mua khoang 3, xe sau đã vào: lượt vẫn mang lần đọc của khách trước', () => {
   const r = rig();
-  r.st.bays[0].test.detectKnown(); r.wait(500);
+  r.st.bays[0].test.detectKnown(); r.wait(500); r.click('plateYes');
   const id = JSON.parse(r.st.bays[0].bridge.snapshot()).detected.id;
   r.click('changeBay'); r.click('model', 'SELF_WASH'); r.click('pkg', 'SELF_BASIC'); r.click('toContact');
   r.st.bays[2].test.detectNew(); r.wait(500);          // xe sau dừng trước camera khoang 3
@@ -291,7 +291,7 @@ test('ANPR-12: camera khoang 1 đọc biển, khách mua khoang 3, xe sau đã v
 
 test('ANPR-13: xe vào làn 2 thì màn hình tự chạy tới chọn gói của khoang 2, trả tiền không hỏi chọn khoang', () => {
   const r = rig();
-  r.st.bays[1].test.detectKnown(); r.wait(500);
+  r.st.bays[1].test.detectKnown(); r.wait(500); r.click('plateYes');
   assert.match(r.text(), /Xin kính chào quý khách .*51K-123\.45 Khoang 2/);
   assert.ok(r.has('pkg', 'SELF_BASIC') && !r.has('pkg', 'BASIC'), 'chỉ có gói của khoang 2');
   r.click('pkg', 'SELF_BASIC'); r.click('toContact'); r.wait(1000);
@@ -303,7 +303,7 @@ test('ANPR-13: xe vào làn 2 thì màn hình tự chạy tới chọn gói củ
 
 test('ANPR-13: xe rửa tự động vào làn, trả tiền xong máy tự chạy', () => {
   const r = rig();
-  r.st.bays[3].test.detectKnown(); r.wait(500);
+  r.st.bays[3].test.detectKnown(); r.wait(500); r.click('plateYes');
   r.click('pkg', 'BASIC'); r.click('toContact'); r.wait(1000);
   r.click('demoPay'); r.wait(12000);
   assert.equal(r.state(4), 'WASHING');
@@ -311,22 +311,22 @@ test('ANPR-13: xe rửa tự động vào làn, trả tiền xong máy tự ch�
 
 test('ANPR-13, ANPR-14: xe thứ hai vào làn khi màn hình đang bận: tự được mời khi tới lượt, kể cả sau 5 phút', () => {
   const r = rig();
-  r.st.bays[0].test.detectKnown(); r.wait(500);
+  r.st.bays[0].test.detectKnown(); r.wait(500); r.click('plateYes');
   r.st.bays[2].test.detectNew(); r.wait(1000);
   assert.match(r.text(), /51K-123\.45/, 'không chen ngang khách đang chọn gói');
   r.click('pkg', 'SELF_BASIC'); r.click('toContact'); r.wait(200000);
   assert.equal(r.state(1), 'AWAITING_PAYMENT');
   r.click('demoPay'); r.wait(30000);
-  assert.match(r.text(), /30A-999\.99 chưa đăng ký/);
+  assert.ok(r.has('plateYes'), 'mời xác nhận biển số'); assert.match(r.text(), /30A-999\.99 .*Xe chưa đăng ký/);
 });
 
 test('ANPR-13: khách trước bỏ đi thì tới lượt xe ở làn khác; chạm ô khoang nào lấy đúng xe của khoang đó', () => {
   const r = rig();
-  r.st.bays[0].test.detectKnown(); r.wait(500);
+  r.st.bays[0].test.detectKnown(); r.wait(500); r.click('plateYes');
   r.st.bays[2].test.detectNew();
   r.click('home'); r.wait(500);
   assert.match(r.text(), /30A-999\.99/);
-  r.click('ownerBack'); r.wait(500);
+  r.click('home'); r.wait(500);
   assert.match(r.text(), /Xe đang chờ/);
   r.click('start', 1);
   assert.match(r.text(), /51K-123\.45 Khoang 1/);
@@ -338,13 +338,13 @@ test('ANPR-13: khách trước bỏ đi thì tới lượt xe ở làn khác; ch
 test('ANPR-13: khoang có giá riêng thì xe ở làn đó thấy đúng giá của khoang mình', () => {
   const r = rig(), snapshot = r.st.bridge.snapshot;
   r.st.bridge.snapshot = () => { const x = JSON.parse(snapshot()); x.bays[1].packages[0].price = 77000; return JSON.stringify(x); };
-  r.st.bays[1].test.detectKnown(); r.wait(500);
+  r.st.bays[1].test.detectKnown(); r.wait(500); r.click('plateYes');
   assert.match(r.text(), /77\.000 đ/);
 });
 
 test('ANPR-14: Mô hình 1, xe vào làn lúc khách trước đang rửa: khoang trống là tự mời, xe vừa rửa không bị mời lại', () => {
   const r = rig({ single: '3' });
-  r.one.test.detectKnown(); r.wait(500);
+  r.one.test.detectKnown(); r.wait(500); r.click('plateYes');
   r.click('model', 'SELF_WASH'); r.click('pkg', 'SELF_BASIC'); r.click('toContact'); r.wait(1000);
   r.click('demoPay'); r.wait(3000); r.click('selfStart'); r.wait(1000);
   assert.notEqual(r.one.test.detectKnown(), '');
@@ -352,7 +352,7 @@ test('ANPR-14: Mô hình 1, xe vào làn lúc khách trước đang rửa: khoan
   r.wait(240000);
   if (r.one.test.info().session === 'WASHING') r.one.test.staffEndSession();
   r.wait(60000);
-  assert.match(r.text(), /30A-999\.99 chưa đăng ký/);
+  assert.ok(r.has('plateYes'), 'mời xác nhận biển số'); assert.match(r.text(), /30A-999\.99 .*Xe chưa đăng ký/);
 });
 
 test('CAM-05: nhiều camera cùng thấy xe thì mời xe tới trước, đủ mọi xe đang chờ', () => {
