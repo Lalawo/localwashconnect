@@ -10,11 +10,13 @@ thì kiosk mời điền họ tên chủ xe và số điện thoại để WashC
 
 Gói, giá, quy trình rửa, tên và số giây của từng công đoạn đều cấu hình trên WashConnect. Kiosk tự tải về, không viết cứng.
 
+Một phần mềm, hai mô hình, chọn lúc cài đặt: **Mô hình 1** mỗi khoang một màn hình; **Mô hình 2** một màn hình dùng chung cho 2 đến 8 khoang.
+
 - **Đặc tả (nguồn sự thật, làm theo spec-driven development):** xem [specs/](specs/README.md)
 - **Chạy thử trên web (không cần thiết bị, không cần máy rửa):** xem [docs/CHAY-THU-TREN-WEB.md](docs/CHAY-THU-TREN-WEB.md)
 - **Cài lên thiết bị:** xem [docs/HUONG-DAN-CAI-DAT.md](docs/HUONG-DAN-CAI-DAT.md)
 - **Nối với máy rửa (cho kỹ thuật viên PLC):** xem [docs/BANG-THANH-GHI-PLC.md](docs/BANG-THANH-GHI-PLC.md)
-- **File cài đặt (APK):** trang [Releases](../../releases/latest), GitHub tự đóng gói mỗi lần cập nhật mã.
+- **File cài đặt (APK):** trang [Releases](../../releases/latest), GitHub tự đóng gói mỗi lần cập nhật mã. Mỗi mô hình một file, từ cùng mã nguồn; mỗi lần đóng gói đều chạy thử cả hai trên máy Android giả lập.
 
 ## Nguyên tắc
 
@@ -37,6 +39,7 @@ Gói, giá, quy trình rửa, tên và số giây của từng công đoạn đ�
 android/app/src/main/java/vn/localwashconnect/kiosk/
   core/   Lõi, không phụ thuộc Android (chạy kiểm thử trên máy tính được)
     Agent.java            Máy trạng thái lượt rửa, đồng bộ máy chủ, lệnh từ xa, tiền mặt
+    BayGroup.java         Mô hình 2: các khoang của một màn hình, mỗi khoang một Agent
     StageEngine.java      Đồng hồ từng công đoạn (cùng công thức với máy chủ)
     Functions.java        Mã chức năng tự rửa: nước, xà phòng, chổi...
     Backend.java          Giao diện API thiết bị của WashConnect
@@ -49,6 +52,9 @@ android/app/src/main/java/vn/localwashconnect/kiosk/
     ModbusTcpClient.java  Modbus TCP
   app/    Phần Android: màn hình, chế độ kiosk, tự mở khi bật máy, SQLite
 android/app/src/main/assets/ui/   Giao diện cảm ứng (HTML/CSS/JS), dùng chung cho ứng dụng và bản thử trên web
+  station.js                      Mô hình 2: gộp trạng thái các khoang thành sơ đồ trạm
+  admin.js                        Bảng quản trị: tổng quan, khoang rửa, lượt rửa, liên kết, cài đặt, nhật ký
+  art.js                          Hình xe, khoang rửa và biểu tượng (SVG vẽ sẵn, không tải từ ngoài)
 web-preview/server.js             Máy chủ web của bản thử (npm start, cổng 3000)
 web-preview/sim.js                Bộ giả lập máy chủ và máy rửa cho bản thử trên web, không nằm trong APK
 tools/plc-simulator.js            Máy rửa giả nói Modbus TCP, chạy trên máy tính để thử qua mạng LAN
@@ -64,7 +70,7 @@ Phần còn lại của kiosk không đổi.
 ## Kiểm thử
 
 ```
-cd android && gradle testReleaseUnitTest     # lõi kiosk (Java)
+cd android && gradle testMohinh1ReleaseUnitTest     # lõi kiosk (Java)
 npm test                                     # bản thử trên web và máy rửa giả (Node)
 node tools/check-spec-coverage.js            # mọi yêu cầu "tự động" đều có kiểm thử
 ```

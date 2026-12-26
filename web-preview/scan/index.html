@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quét biển số và chạy hai mô hình localwashconnect</title>
+<meta name="claude:search" content="Trang quét biển số xe Việt Nam bằng camera hoặc ảnh, rồi chạy tiếp quy trình rửa xe trên màn hình kiosk localwashconnect: Mô hình 1 (mỗi khoang một màn hình) và Mô hình 2 (một màn hình dùng chung cho 4 khoang). Biển số được đọc thật trong trình duyệt; máy chủ, tiền và máy rửa là giả lập.">
+<style>
+@font-face { font-family: "BVP"; font-weight: 500; src: url(bvp-500.woff2) format("woff2"); }
+@font-face { font-family: "BVP"; font-weight: 700; src: url(bvp-700.woff2) format("woff2"); }
+@font-face { font-family: "BVP"; font-weight: 800; src: url(bvp-800.woff2) format("woff2"); }
+@font-face { font-family: "BVP"; font-weight: 500; src: url(bvp-500-vi.woff2) format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "BVP"; font-weight: 700; src: url(bvp-700-vi.woff2) format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "BVP"; font-weight: 800; src: url(bvp-800-vi.woff2) format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Bien so"; font-weight: 700; src: url(plate-700.woff2) format("woff2"); }
+:root{color-scheme:light}*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(340px,400px) minmax(0,1fr);background:#f4f7fb;color:#0b1f3a;font:500 16px/1.45 "BVP",system-ui,sans-serif}
+#scan{overflow-y:auto;display:flex;flex-direction:column;border-right:1px solid #d8e0ec}
+header{background:#0b1f3a;color:#fff;padding:14px 16px}header p{color:#c3d0e2;font-size:14px}
+#body{padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:21px;line-height:1.2;margin:0 0 2px;font-weight:800;text-wrap:balance}h2{font-size:16px;margin:0 0 8px}p{margin:0}.quiet{color:#52627a;font-size:14px}
+fieldset{border:0;padding:0;margin:0;display:flex;gap:8px}legend{padding:0 0 6px;font-weight:700}
+button,.file{min-height:46px;padding:8px 12px;border:1px solid #b9c5d8;border-radius:10px;background:#fff;color:#0b1f3a;font:inherit;font-weight:700;cursor:pointer;flex:1;text-align:center;display:grid;place-items:center}
+#model button{padding:8px 4px}button small{font-weight:500;font-size:12.5px;display:block}
+button[aria-pressed=true]{background:#0b1f3a;color:#fff;border-color:#0b1f3a}
+button:disabled,.file.off{opacity:.5;cursor:default}
+.go{background:#2057e0;color:#fff;border-color:#2057e0;min-height:56px;font-size:18px;flex:none;width:100%}.go.stop{background:#fff;color:#cf2618;border-color:#cf2618}
+button:focus-visible,.file:focus-within,.check:focus-within{outline:3px solid #2057e0;outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.check{display:flex;gap:10px;align-items:center;min-height:32px;cursor:pointer}.check input{width:22px;height:22px;flex:none;accent-color:#2057e0;margin:0}
+#view{position:relative;background:#0b1f3a;color:#c3d0e2;border-radius:12px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+#view.drag{outline:3px dashed #2057e0}
+#view video,#view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#view p{padding:16px;text-align:center;position:relative}
+#live{position:absolute;top:8px;left:8px;background:#cf2618;color:#fff;border-radius:6px;padding:2px 8px;font-size:14px}
+#cars{display:flex;flex-direction:column;gap:10px}
+.car{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(11,31,58,.14)}
+.car .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.car .no{font:700 25px/1 "Bien so",ui-monospace,monospace;border:2px solid #0b1f3a;border-radius:6px;padding:5px 9px;white-space:nowrap}
+.car .where{font-weight:700;text-align:right;line-height:1.25}
+.car ol{list-style:none;margin:12px 0 8px;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.car li{font-size:13px;color:#52627a;border-top:5px solid #d8e0ec;padding-top:5px}
+.car li.now{border-color:#2057e0;color:#0b1f3a;font-weight:700}.car li.done{border-color:#0a8f50;color:#0b1f3a}
+.row{display:flex;gap:8px}#samples{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#samples button{padding:0;overflow:hidden;min-height:0;aspect-ratio:16/10}#samples img{width:100%;height:100%;object-fit:cover;display:block}
+iframe{width:100%;height:100%;border:0;display:block}[hidden]{display:none!important}
+@media(max-width:820px){body{display:block;height:auto}#scan{overflow:visible;border:0}iframe{height:100vh;height:100dvh}}
+</style></head><body>
+<section id="scan">
+  <header><h1>Camera ANPR và quy trình rửa xe</h1><p>Camera đọc biển số, màn hình tiếp khách, rồi rửa xe</p></header>
+  <div id="body">
+  <fieldset id="model"><legend>Chọn mô hình</legend>
+    <button type="button" data-m="1" aria-pressed="true"><span>Mô hình 1<small>Mỗi khoang một màn hình</small></span></button>
+    <button type="button" data-m="2" aria-pressed="false"><span>Mô hình 2<small>Một màn hình, 4 khoang</small></span></button></fieldset>
+  <button type="button" id="run" class="go" disabled>Chạy trọn quy trình</button>
+  <div id="view"><p id="hint">Hình từ camera hiện ở đây</p>
+    <video id="cam" playsinline muted hidden></video><canvas id="shot" hidden></canvas><span id="live" hidden>Đang quét</span></div>
+  <p id="msg" aria-live="polite">Đang tải bộ đọc biển số…</p>
+  <div id="cars"></div>
+  <div><h2>Thử với xe của bạn</h2>
+    <fieldset id="lane" hidden style="margin-bottom:12px"><legend>Camera đang nhìn làn nào</legend>
+      <button type="button" data-l="1" aria-pressed="true">1</button><button type="button" data-l="2" aria-pressed="false">2</button>
+      <button type="button" data-l="3" aria-pressed="false">3</button><button type="button" data-l="4" aria-pressed="false">4</button></fieldset>
+    <div class="row"><button type="button" id="camBtn" disabled>Bật camera</button>
+      <label class="file off" id="fileBox">Chụp hoặc chọn ảnh<input type="file" id="file" accept="image/*" disabled></label></div></div>
+  <label class="check"><input type="checkbox" id="auto"><span>Tự bấm thay khách và tua nhanh phần rửa</span></label>
+  <div><p class="quiet" style="margin-bottom:6px">Hoặc bấm một ảnh xe mẫu (hình vẽ):</p><div id="samples"></div></div>
+  <p class="quiet">Biển số được đọc thật ngay trên máy của bạn, hình không gửi đi đâu. Máy chủ, tiền và máy rửa là giả lập.</p>
+  </div>
+</section>
+<iframe id="kiosk" title="Màn hình kiosk" src="mo-hinh-1.html"></iframe>
+<script src="ocr.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); }, TOTAL = 35700000;
+  var model = 1, lane = 1, stream = null, busy = false, ready = false, seq = 0, wait = {}, gate = PlateOcr.createGate(5000), pending = null;
+  var worker = new Worker('worker.js');
+
+  function say(text) { $('msg').textContent = text; }
+  function el(tag, text) { var n = document.createElement(tag); n.textContent = text; return n; }
+  // 51K12345 thành 51K-123.45, xe máy 59X112345 thành 59X1-123.45, như PlateText.display trong ứng dụng.
+  function display(k) {
+    var m = /^(\d{2})([A-Z]{1,2})(\d{4,7})$/.exec(k);
+    if (!m) return k;
+    var head = m[1] + m[2], tail = m[3];
+    if (m[2].length === 1 && tail.length >= 6) { head += tail.charAt(0); tail = tail.slice(1); }
+    return head + '-' + (tail.length === 5 ? tail.slice(0, 3) + '.' + tail.slice(3) : tail);
+  }
+
+  worker.onmessage = function (e) {
+    var m = e.data;
+    if (m.type === 'progress') say('Đang tải bộ đọc biển số: ' + Math.min(99, Math.round(m.bytes / TOTAL * 100)) + '%');
+    else if (m.type === 'ready') { ready = true; $('camBtn').disabled = $('file').disabled = $('run').disabled = false; $('fileBox').classList.remove('off'); samplesOff(false); say('Camera sẵn sàng. Bấm nút xanh để xem trọn quy trình.'); }
+    else if (m.type === 'failed') say('Không chạy được bộ đọc biển số trên trình duyệt này. Hãy mở trang bằng Chrome hoặc Safari bản mới. (' + m.error + ')');
+    else if (m.type === 'result') { var f = wait[m.id]; delete wait[m.id]; if (f) f(m); }
+  };
+  worker.onerror = function () { say('Không chạy được bộ đọc biển số trên trình duyệt này. Hãy mở trang bằng Chrome hoặc Safari bản mới.'); };
+
+  /** Đọc một khung hình lấy từ video hoặc ảnh. */
+  function read(src, w, h, far, done) {
+    var k = Math.min(1, 1920 / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    var g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(src, 0, 0, c.width, c.height);
+    var d = g.getImageData(0, 0, c.width, c.height), id = ++seq;
+    wait[id] = function (r) { done(r, c); };
+    worker.postMessage({ id: id, data: d.data, width: c.width, height: c.height, far: far }, [d.data.buffer]);
+  }
+
+  /** Vẽ hình vừa quét kèm khung quanh biển số. */
+  function show(canvas, plate) {
+    var s = $('shot'), g = s.getContext('2d');
+    s.width = canvas.width; s.height = canvas.height; g.drawImage(canvas, 0, 0);
+    if (plate) { g.strokeStyle = '#ffd24a'; g.lineWidth = Math.max(3, s.width / 250); g.strokeRect.apply(g, plate.box); }
+    s.hidden = false; $('hint').hidden = true;
+  }
+
+  // ---------- Tiến trình của từng xe ----------
+  var cars = {}, PHASES = ['Đọc biển số', 'Tiếp khách', 'Rửa xe'];
+  var TEXT = ['Camera đã đọc biển số', 'Khách xác nhận biển số', 'Khách chọn dịch vụ', 'Khách thanh toán', 'Đang rửa xe', 'Đã rửa xong, mời xe ra'];
+  function car(plate) {
+    if (!cars[plate]) {
+      var c = cars[plate] = { step: 0, box: el('div', '') };
+      c.box.className = 'car';
+    }
+    return cars[plate];
+  }
+  function draw(plate) {
+    var c = cars[plate], top = el('div', ''), no = el('span', display(plate)), where = el('span', model === 1 ? 'Khoang 3' : c.bay ? 'Khoang ' + c.bay : 'Làn ' + c.lane), ol = document.createElement('ol');
+    top.className = 'top'; no.className = 'no'; where.className = 'where'; top.append(no, where);
+    var phase = c.step < 0 ? -1 : c.step === 0 ? 1 : c.step < 4 ? 1 : c.step === 4 ? 2 : 3;
+    PHASES.forEach(function (t, i) { var li = el('li', t); li.className = i < phase ? 'done' : i === phase ? 'now' : ''; ol.append(li); });
+    c.box.replaceChildren(top, ol, el('p', c.error || (c.step < 0 ? 'Lượt này không thành, xem màn hình kiosk' : TEXT[c.step] + (c.step === 0 && c.conf ? ', độ chắc chắn ' + c.conf + '/100' : '') + (c.step === 4 && c.note ? ': ' + c.note : ''))));
+  }
+
+  function accept(p) {
+    pending = p;
+    delete cars[p.plate];
+    var c = car(p.plate); c.lane = lane; c.conf = p.confidence;
+    $('cars').prepend(c.box); while ($('cars').children.length > 3) $('cars').lastChild.remove();
+    draw(p.plate);
+    say(p.confidence < PlateOcr.SURE ? 'Camera chưa chắc nên màn hình nhắc khách so lại biển số trước khi bấm Xác nhận.' : 'Đã gửi biển số sang màn hình kiosk.');
+    $('kiosk').contentWindow.postMessage({ type: 'lwc-scan', lane: lane, plate: p.plate, confidence: p.confidence }, '*');
+  }
+  window.addEventListener('message', function (e) {
+    var m = e.data;
+    if (e.source !== $('kiosk').contentWindow || !m) return;
+    if (m.type === 'lwc-ready') { sendAuto(); if (plan) nextCar(); return; }
+    if (m.type === 'lwc-step') {
+      if (!cars[m.plate]) $('cars').prepend(car(m.plate).box);
+      var c = car(m.plate); c.step = m.step; c.note = m.note; if (m.bay) c.bay = m.bay;
+      draw(m.plate);
+      if (plan) follow(m, c);
+      return;
+    }
+    if (m.type !== 'lwc-scan-result' || !pending || m.plate !== pending.plate) return;
+    var plate = pending.plate; pending = null;
+    if (m.error) { cars[plate].error = m.error; draw(plate); if (plan) endRun(m.error); return; }
+    if (matchMedia('(max-width:820px)').matches) $('kiosk').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // ---------- Chạy trọn quy trình: xe mẫu vào làn, camera đọc thật, màn hình tự đi hết các bước ----------
+  // Mô hình 2 cho xe thứ hai vào khi xe thứ nhất đang rửa, để thấy một màn hình phục vụ nhiều khoang.
+  var PLANS = { 1: [{ sample: 0, lane: 1 }], 2: [{ sample: 0, lane: 1 }, { sample: 1, lane: 4 }] };
+  var plan = null, planAt = 0, finished = 0, timer = 0;
+  function sendAuto() { $('kiosk').contentWindow.postMessage({ type: 'lwc-auto', on: $('auto').checked }, '*'); }
+  function nextCar() {
+    var x = plan[planAt++]; lane = x.lane;
+    press($('lane'), $('lane').querySelector('[data-l="' + lane + '"]'));
+    var i = $('samples').children[x.sample].firstChild;
+    say('Xe đang vào làn' + (model === 2 ? ' ' + lane : '') + '…');
+    clearTimeout(timer); timer = setTimeout(function () { if (plan) still(i, i.naturalWidth, i.naturalHeight); }, 1500);
+  }
+  function follow(m, c) {
+    if (m.step === 4 && !c.seen) { c.seen = true; if (planAt < plan.length) { clearTimeout(timer); timer = setTimeout(function () { if (plan) nextCar(); }, 4000); } }
+    if (m.step < 0) return endRun('Lượt rửa dừng giữa chừng. Bấm nút phía trên để chạy lại.');
+    if (m.step === 5 && !c.over) { c.over = true; if (++finished === plan.length) endRun('Đã chạy xong Mô hình ' + model + ': đọc biển số, tiếp khách và rửa xe.', true); }
+  }
+  function endRun(text, ok) {
+    plan = null; clearTimeout(timer); $('run').className = 'go'; other = ok ? 3 - model : 0;
+    $('run').textContent = other ? 'Chạy tiếp Mô hình ' + other : 'Chạy trọn quy trình';
+    if (!ok) { $('auto').checked = false; sendAuto(); }
+    say(text);
+  }
+  var other = 0;
+  $('run').onclick = function () {
+    if (plan) return endRun('Đã dừng. Bạn có thể tự bấm tiếp trên màn hình kiosk.');
+    if (busy) return;
+    stopCam(); $('auto').checked = true; planAt = finished = 0; plan = PLANS[other || model];
+    this.textContent = 'Dừng chạy tự động'; this.className = 'go stop';
+    load(other || model); other = 0; // tải lại màn hình để lượt nào cũng bắt đầu từ trạm trống
+    if (matchMedia('(max-width:820px)').matches) $('view').scrollIntoView({ behavior: 'smooth' });
+  };
+  $('auto').onchange = sendAuto;
+
+  function still(src, w, h) {
+    if (!ready || busy) return;
+    stopCam(); busy = true; say('Đang đọc…');
+    read(src, w, h, true, function (r, c) {
+      busy = false; show(c, r.plates[0]);
+      if (r.plates.length) accept(r.plates[0]);
+      else { say('Không thấy biển số trong hình. Hãy chụp gần hơn, thẳng hơn và đủ sáng.'); if (plan) endRun('Không đọc được biển số ảnh mẫu.'); }
+    });
+  }
+  function stillFile(f) {
+    if (!f || !ready || plan) return;
+    var url = URL.createObjectURL(f), i = new Image();
+    i.onload = function () { still(i, i.naturalWidth, i.naturalHeight); URL.revokeObjectURL(url); };
+    i.onerror = function () { say('Không mở được file này. Hãy chọn một ảnh JPG hoặc PNG.'); };
+    i.src = url;
+  }
+
+  // ---------- Camera trực tiếp ----------
+  function tick() {
+    if (!stream) return;
+    var v = $('cam');
+    if (document.hidden || busy || !v.videoWidth) return void setTimeout(tick, 250);
+    var mine = stream; busy = true;
+    read(v, v.videoWidth, v.videoHeight, false, function (r) {
+      busy = false;
+      if (stream !== mine) return;
+      var p = r.plates[0];
+      if (gate.see(p ? p.plate : null, Date.now())) accept(p);
+      setTimeout(tick, 120);
+    });
+  }
+  function stopCam() {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = null; $('cam').srcObject = null; $('cam').hidden = $('live').hidden = true; $('camBtn').textContent = 'Bật camera'; gate.reset();
+  }
+  $('camBtn').onclick = async function () {
+    if (plan) return;
+    if (stream) { stopCam(); $('hint').hidden = !$('shot').hidden; return; }
+    try {
+      if (!navigator.mediaDevices) throw new Error('none');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+      var v = $('cam'); v.srcObject = stream; v.hidden = $('live').hidden = false; $('shot').hidden = $('hint').hidden = true;
+      await v.play(); $('camBtn').textContent = 'Tắt camera'; say('Đưa biển số vào khung hình.'); tick();
+    } catch (err) {
+      stopCam();
+      say(err && err.name === 'NotFoundError' ? 'Máy này không có camera. Hãy chọn ảnh.' : 'Chưa dùng được camera ở đây. Nếu vừa bấm cho phép, hãy bấm Bật camera lần nữa. Trong ứng dụng Claude trên điện thoại thì bấm "Chụp hoặc chọn ảnh".');
+    }
+  };
+
+  // ---------- Ảnh ----------
+  $('file').onchange = function () { stillFile(this.files[0]); this.value = ''; };
+  var view = $('view');
+  view.ondragover = function (e) { e.preventDefault(); view.classList.add('drag'); };
+  view.ondragleave = function () { view.classList.remove('drag'); };
+  view.ondrop = function (e) { e.preventDefault(); view.classList.remove('drag'); stillFile(e.dataTransfer.files[0]); };
+  [['mau-1.jpg', 'Ô tô khách quen'], ['mau-2.jpg', 'Ô tô chưa đăng ký'], ['mau-3.jpg', 'Xe máy, biển hai dòng'], ['mau-4.jpg', 'Ô tô biển vàng']].forEach(function (s) {
+    var b = document.createElement('button'), i = new Image();
+    b.type = 'button'; b.disabled = true; b.title = i.alt = s[1]; i.src = s[0]; b.append(i);
+    b.onclick = function () { if (!plan) still(i, i.naturalWidth, i.naturalHeight); };
+    $('samples').append(b);
+  });
+  function samplesOff(off) { document.querySelectorAll('#samples button').forEach(function (b) { b.disabled = off; }); }
+
+  // ---------- Mô hình và làn ----------
+  function press(box, b) { box.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); }
+  /** Mở lại màn hình của một mô hình từ đầu, trạm trống. */
+  function load(m) {
+    model = m; press($('model'), $('model').querySelector('[data-m="' + m + '"]')); $('lane').hidden = m !== 2;
+    gate.reset(); pending = null; cars = {}; $('cars').replaceChildren();
+    $('kiosk').src = 'mo-hinh-' + m + '.html'; // gán lại cùng địa chỉ vẫn tải lại từ đầu
+  }
+  $('model').onclick = function (e) {
+    var b = e.target.closest('button');
+    if (!b || +b.dataset.m === model) return;
+    if (plan) endRun('');
+    other = 0; $('run').textContent = 'Chạy trọn quy trình'; load(+b.dataset.m); say('Camera sẵn sàng. Bấm nút xanh để xem trọn quy trình.');
+  };
+  $('lane').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; lane = +b.dataset.l; press(this, b); gate.reset(); };
+})();
+</script></body></html>

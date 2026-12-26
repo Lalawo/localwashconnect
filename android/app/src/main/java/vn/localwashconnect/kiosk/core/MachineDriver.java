@@ -9,6 +9,8 @@ public interface MachineDriver {
     interface Listener { void onStatus(MachineStatus status); }
 
     String name();
+    /** Số khoang mà bộ điều khiển tự báo (30014), 0 nếu nó không báo (LNK-03). */
+    default int bayCode() { return 0; }
     void start(Listener listener);
     void stop();
     MachineStatus status();

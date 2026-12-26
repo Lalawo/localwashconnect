@@ -16,7 +16,10 @@ Mọi đường dẫn có tiền tố `/api`. Xác thực: `Authorization: Beare
 | `POST /device/events` | Liên tục, theo lô | Xem mục "Sự kiện". Idempotent theo `eventId`. Kết quả từng sự kiện: `accepted`, `duplicate`, `rejected` |
 | `GET /device/commands`, `POST /device/commands/{id}/ack` | Mỗi 15 giây | `pause_sales, resume_sales, test_program, reset_error, restart_app, reload_config` |
 
-Camera biển số gửi sự kiện thẳng về máy chủ qua `POST /device/anpr/events` (không qua kiosk).
+Camera biển số gửi về cổng nhận trên màn hình kiosk (CAM-01), kiosk gửi tiếp `POST /device/anpr/events` bằng khóa của khoang có camera đó:
+`{externalEventId, rawPlate, confidence, capturedAt, direction: entry}`, trả về cùng dạng `detection`. Khách mua ở khoang khác thì kiosk gửi lại
+lần đọc bằng khóa của khoang đã chọn (`externalEventId` = `chuyen-<eventId>`), vì máy chủ chỉ nhận `anprEventId` của chính khoang đó.
+Camera hoặc phần mềm tự gọi được `POST /device/anpr/events` thì vẫn dùng được như trước, không cần qua kiosk.
 Cổng tiền (SePay, Casso, MoMo, ZaloPay, VNPay) gọi thẳng về máy chủ; kiosk không nhận thông báo tiền từ bất kỳ nguồn nào khác.
 
 Khi kiosk gặp `ANPR_ALREADY_USED` hoặc `ANPR_NOT_FOUND`, nó tạo lại lượt không kèm `anprEventId` để khách không bị chặn.
@@ -46,6 +49,31 @@ Ngoài các trường cũ (`configVersion, serverTime, saleEnabled, device, bay,
 
 Số giây của từng công đoạn trong `stages[]` là số đã tính xong theo ba cấp Hệ thống, Đối tác, Trạm. Kiosk không tự tính lại.
 Máy chủ đời cũ không trả `workflows`: kiosk coi mọi gói là rửa tự động và chạy như trước.
+
+### Cấu hình trạm (`device.configuration.kiosk.station`)
+
+Máy chủ hiện đã trả nguyên `device.configuration` trong `GET /device/config` và cho sửa qua `PATCH /api/devices/{id}` (quyền `devices.manage`), nên kiosk dùng được ngay, máy chủ không phải đổi. Lưu ý `PATCH` thay cả trường `configuration`: phải đọc cấu hình cũ, thêm `kiosk.station` rồi gửi lại đủ.
+
+```json
+{ "kiosk": { "station": {
+  "screenMode": "shared",
+  "driver": "modbus-tcp", "plcHost": "192.168.1.21", "plcPort": 502, "plcUnitId": 1,
+  "camera": "192.168.1.61",
+  "cameraEntrance": "", "cameraPort": 8099, "bayButtons": false
+} } }
+```
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `screenMode` | `single` (Mô hình 1) hoặc `shared` (Mô hình 2). Không bắt buộc; có thì phải khớp với file APK đang cài |
+| `driver` | `modbus-tcp` hoặc `modbus-io`. Có `driver` thì phải có `plcHost` |
+| `plcHost`, `plcPort`, `plcUnitId` | Tủ điều khiển của khoang này |
+| `camera` | IP, hoặc IP/kênh, của camera biển số ở khoang này. Chuỗi rỗng là không có |
+| `io...` | Như các ô Module I-O trong Cài đặt của kiosk |
+| `bayButtons`, `cameraPort`, `driver`, `io...`, `cameraEntrance` | Dùng chung cho cả màn hình. Mô hình 2: khoang nào ghi thì phải ghi giống nhau. `cameraEntrance` chỉ có ở Mô hình 2 |
+| `bayNo`, `cashAcceptor`, `cashPulseValue`, `ioCash...` | Chỉ Mô hình 1 |
+
+Khóa thiết bị không nằm trong cấu hình này: mỗi khoang vẫn phải gõ khóa của mình tại máy một lần.
 
 ## Lượt rửa (`DeviceVisit`)
 

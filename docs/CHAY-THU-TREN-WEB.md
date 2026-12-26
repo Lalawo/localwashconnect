@@ -17,11 +17,17 @@ Dành cho người không lập trình. Bản thử trên web cho bạn bấm th
 
 Trên cùng màn hình luôn có dải màu cam ghi "BẢN THỬ TRÊN WEB". Không dùng bản này để bán hàng.
 
+## Xem hai mô hình
+
+- **Mô hình 1**, mỗi khoang một màn hình: mở trang như bình thường. Thêm `?khoang=3` vào cuối địa chỉ để thấy số khoang.
+- **Mô hình 2**, một màn hình cho nhiều khoang: thêm `?mohinh=2` vào cuối địa chỉ (4 khoang), hoặc `?mohinh=2&khoang=6` cho 6 khoang.
+  Trong **Tình huống thử** cũng có nút chuyển qua lại. Bấm **Cho mọi khoang đều có xe** để xem màn hình lúc trạm kín chỗ.
+
 ## Thử những gì
 
-Màn hình có thanh 4 bước: **1. Nhận diện xe**, **2. Chọn dịch vụ**, **3. Thanh toán**, **4. Rửa xe**. Bước đầu là camera đọc biển số
+Màn hình có thanh 6 bước: **1. Nhận diện xe**, **2. Xác nhận**, **3. Chọn dịch vụ**, **4. Thanh toán**, **5. Rửa xe**, **6. Xong, xe ra**. Bước đầu là camera đọc biển số
 (xem "Camera đọc biển số" bên dưới): khách quen được chào **"Xin kính chào quý khách"**, xe chưa đăng ký thì đăng ký. Trạm thử bán
-cả hai hình thức, nên sau bước 1 khách chọn **Tự rửa** hoặc **Rửa tự động**.
+cả hai hình thức, nên sau khi bấm **Xác nhận** khách chọn **Tự rửa** hoặc **Rửa tự động**.
 
 Bản thử không có camera thật nên **giả định camera đọc được biển số**: chạm **Chạm để bắt đầu**, kiosk hiện "Đang nhận diện biển số
 xe", 2 giây sau camera giả lập đọc biển số, lần lượt khách quen 51K-123.45 rồi xe chưa đăng ký 30A-999.99. Muốn chọn ngay thì bấm
@@ -76,7 +82,7 @@ Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc 
 | Xóa lỗi máy | Việc nhân viên làm sau khi xử lý xong sự cố |
 | Cả Tự rửa và Rửa tự động / Chỉ Tự rửa / Chỉ Rửa tự động | Trạm chỉ bán một hình thức thì kiosk bỏ qua bước chọn hình thức |
 | Chỉ ô tô / Xe máy và ô tô / Xe máy, ô tô, xe tải và xe khách | Trạm rửa nhiều loại xe thì kiosk hỏi "Xe của quý khách là loại nào?" và chỉ hiện gói, giá của loại xe đó. Bản thử: xe máy chỉ có tự rửa, giá 15.000 đ và 25.000 đ; xe tải, xe khách giá gấp đôi ô tô |
-| Mở menu nhân viên | Menu nhân viên như trên thiết bị, mã PIN của bản thử là `1234`. Đang có lượt tự rửa thì có nút **Kết thúc lượt tự rửa đang chạy** |
+| Mở bảng quản trị (PIN 1234) | Bảng quản trị như trên thiết bị, với số liệu mẫu. Thêm `?quantri=1` vào địa chỉ thì bảng mở sẵn |
 
 ## Cách 1: chạy trên Vibe Hosting (Nhân Hòa)
 
@@ -135,7 +141,7 @@ biến `PORT`, nếu không có thì dùng `3000`.
 
 ## Cho người làm kỹ thuật
 
-- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `qrcode.js` (lấy từ
+- `web-preview/server.js`: máy chủ web, chỉ phục vụ `index.html`, `style.css`, `app.js`, `station.js`, `art.js`, `admin.js`, `qrcode.js` và phông chữ `.woff2` (lấy từ
   `android/app/src/main/assets/ui`) và `sim.js`. Có `/healthz`.
 - `web-preview/sim.js`: bộ giả lập đóng vai `window.Kiosk` (trong ứng dụng thật là `KioskBridge.java`). Không nằm trong APK.
 - `npm test`: kiểm thử bộ giả lập và máy chủ web. `npm run export-web`: xuất bản file tĩnh ra `web-preview/dist`.

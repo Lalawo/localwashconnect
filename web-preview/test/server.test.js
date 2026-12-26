@@ -39,7 +39,7 @@ test('WEB-01: trang thử dùng đúng file giao diện của ứng dụng, ch�
     assert.equal(page.status, 200);
     assert.match(page.headers['content-type'], /text\/html/);
     assert.equal(page.body.toString('utf8'), html);
-    for (const name of ['style.css', 'app.js', 'qrcode.js']) {
+    for (const name of ['style.css', 'app.js', 'station.js', 'art.js', 'admin.js', 'qrcode.js']) {
       const r = await get(port, '/' + name);
       assert.equal(r.status, 200, name);
       assert.ok(r.body.equals(fs.readFileSync(path.join(UI_DIR, name))), name + ' phải giống hệt file trong APK');
@@ -79,7 +79,7 @@ test('WEB-01: xuất được bản file tĩnh đầy đủ', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-web-'));
   try {
     const files = exportStatic(dir);
-    assert.deepEqual(files.slice().sort(), ['app.js', 'index.html', 'qrcode.js', 'sim.js', 'style.css']);
+    assert.deepEqual(files.filter((f) => !f.endsWith('.woff2')).sort(), ['admin.js', 'app.js', 'art.js', 'index.html', 'qrcode.js', 'sim.js', 'station.js', 'style.css']);
     for (const f of files) assert.ok(fs.statSync(path.join(dir, f)).size > 0, f);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

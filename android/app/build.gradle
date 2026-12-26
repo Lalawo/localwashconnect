@@ -13,6 +13,26 @@ android {
         targetSdk 34
         versionCode versionCodeInt
         versionName versionNameStr
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures { buildConfig true }
+
+    // Cùng một mã nguồn, mỗi mô hình một file APK (APK-01). Mã ứng dụng khác nhau nên cài được cả hai trên một máy để thử.
+    flavorDimensions 'model'
+    productFlavors {
+        mohinh1 {
+            dimension 'model'
+            applicationIdSuffix '.mohinh1'
+            buildConfigField 'String', 'SCREEN_MODE', '"single"'
+            resValue 'string', 'app_name', 'LocalWash Mô hình 1'
+        }
+        mohinh2 {
+            dimension 'model'
+            applicationIdSuffix '.mohinh2'
+            buildConfigField 'String', 'SCREEN_MODE', '"shared"'
+            resValue 'string', 'app_name', 'LocalWash Mô hình 2'
+        }
     }
 
     signingConfigs {
@@ -40,6 +60,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    testBuildType 'release' // chạy thử đúng bản sẽ cài lên máy
     testOptions { unitTests.returnDefaultValues = true }
     lint { abortOnError false }
 }
@@ -47,4 +68,6 @@ android {
 dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
 }

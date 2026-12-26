@@ -21,13 +21,20 @@ public final class MachineStatus {
     public final int function;
     /** Bộ đếm xung của máy nhận tiền giấy (cộng dồn, quay vòng ở 65536), -1 nếu không có. */
     public final int cashPulses;
+    /** Bộ đếm số lần bấm nút Bắt đầu và nút Tạm dừng tại khoang (quay vòng ở 65536), -1 nếu không có (BTN-01). */
+    public final int startPresses, pausePresses;
     public final String offlineReason;
 
     public MachineStatus(boolean online, int state, int step, int remainingS, int position, int errorCode,
                          int ackSeq, int washCounter, int function, int cashPulses, String offlineReason) {
+        this(online, state, step, remainingS, position, errorCode, ackSeq, washCounter, function, cashPulses, -1, -1, offlineReason);
+    }
+
+    public MachineStatus(boolean online, int state, int step, int remainingS, int position, int errorCode,
+                         int ackSeq, int washCounter, int function, int cashPulses, int startPresses, int pausePresses, String offlineReason) {
         this.online = online; this.state = online ? state : -1; this.step = step; this.remainingS = remainingS;
         this.position = position; this.errorCode = errorCode; this.ackSeq = ackSeq; this.washCounter = washCounter;
-        this.function = function; this.cashPulses = cashPulses;
+        this.function = function; this.cashPulses = cashPulses; this.startPresses = startPresses; this.pausePresses = pausePresses;
         this.offlineReason = offlineReason;
     }
 
@@ -36,7 +43,7 @@ public final class MachineStatus {
     }
 
     public MachineStatus asOffline(String reason) {
-        return new MachineStatus(false, -1, step, remainingS, position, errorCode, ackSeq, washCounter, function, cashPulses, reason);
+        return new MachineStatus(false, -1, step, remainingS, position, errorCode, ackSeq, washCounter, function, cashPulses, startPresses, pausePresses, reason);
     }
 
     public String stateName() {
@@ -72,6 +79,6 @@ public final class MachineStatus {
     public boolean sameAs(MachineStatus o) {
         return o != null && online == o.online && state == o.state && step == o.step && remainingS == o.remainingS
             && position == o.position && errorCode == o.errorCode && ackSeq == o.ackSeq && washCounter == o.washCounter
-            && function == o.function && cashPulses == o.cashPulses;
+            && function == o.function && cashPulses == o.cashPulses && startPresses == o.startPresses && pausePresses == o.pausePresses;
     }
 }

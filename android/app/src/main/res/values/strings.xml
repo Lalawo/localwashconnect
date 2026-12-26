@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LocalWashConnect</string>
     <string name="admin_label">LocalWashConnect kiosk</string>
     <string name="admin_desc">Khóa thiết bị ở chế độ kiosk tại máy rửa xe</string>
 </resources>
