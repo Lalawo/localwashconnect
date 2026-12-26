@@ -975,6 +975,7 @@
   var station = many ? createStation({ count: qn ? parseInt(qn[1], 10) || 4 : 4 }) : null;
   var sim = many ? null : createSim({ singleNo: qn ? qn[1] : '' });
   root.Kiosk = many ? station.bridge : sim.bridge;
+  if (root.LWC_QUERY) root.LWC_SIM = many ? station : sim; // cho scan/auto.js khi màn hình được nhúng vào trang quét biển số
   var doc = root.document;
   (many ? station.bays : [sim]).forEach(function (x) { x.test.seedHistory(); });
   if (/[?&]xe=mc\b/.test(query)) (many ? station.bays : [sim]).forEach(function (x) { x.test.setVehicleTypes(['motorcycle', 'car']); });

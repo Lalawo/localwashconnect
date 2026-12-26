@@ -63,6 +63,8 @@ Chủ trạm yêu cầu ngày 25/12/2026. Trang này đọc biển số thật b
 | SCAN-03 | Nhiều xe trong hình thì lấy xe gần nhất (biển to nhất) | Hai biển trong một hình: biển to đứng đầu | tự động |
 | SCAN-04 | Biển quét được đi vào đúng làn đã chọn và quy trình của mô hình đó tự chạy tiếp (như ANPR-13) | Mô hình 2, làn 2: xe hiện ở khoang 2, khoang khác không có; dưới 90 điểm thì có `needsConfirmation` | tự động |
 | SCAN-05 | Camera trực tiếp: hai khung hình liền nhau đọc giống nhau mới nhận; xe đứng yên không bị gửi lại, xe đi 5 giây rồi quay lại thì được nhận | Đọc một lần chưa gửi, lần hai gửi, các lần sau không gửi cho tới khi mất biển đủ 5 giây | tự động |
+| SCAN-06 | Trang quét biển số cho thấy từng xe đang ở phần nào: đọc biển số, tiếp khách, rửa xe | Lượt đang chờ trả tiền là phần tiếp khách; đang rửa là phần rửa xe; hết hạn hoặc máy lỗi thì báo lượt không thành | tự động |
+| SCAN-07 | "Chạy trọn quy trình" đưa xe mẫu vào làn, camera đọc thật, rồi tự bấm đúng các nút khách sẽ bấm, không đi tắt bước nào. Mô hình 2 cho xe thứ hai vào khi xe thứ nhất đang rửa | Luôn bấm Xác nhận trước khi chọn dịch vụ; không bao giờ bấm nút hủy hoặc dừng máy | tự động |
 
 ## Loại xe
 

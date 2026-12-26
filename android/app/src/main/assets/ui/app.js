@@ -645,7 +645,7 @@
   // Tự rửa, đang chạy: mỗi công đoạn một đồng hồ đếm ngược.
   function vSelfWash(s) {
     var st = s.stage, list = s.stages || [];
-    if (!st) return vWait('Đang chuyển bước…');
+    if (!st) return vWait('Đang chuyển bước…', 4);
     var idx = 0, i;
     for (i = 0; i < list.length; i++) if (list[i].seq === st.seq) idx = i + 1;
     var last = idx === list.length;
@@ -735,7 +735,7 @@
       '<p class="sub">Hotline: <b>' + esc(snap.hotline || '') + '</b></p><button class="ghost" data-act="dismiss">Về màn hình chính (' + (s.resultLeftS || 0) + ')</button>');
   }
 
-  function vWait(text) { return '<div class="center"><div class="badge info spin">' + A.icon('drop') + '</div><h2>' + text + '</h2></div>'; }
+  function vWait(text, step) { return (step ? stepBar(step) : '') + '<div class="center"><div class="badge info spin">' + A.icon('drop') + '</div><h2>' + text + '</h2></div>'; }
 
   function view() {
     if (snap.setup) return notice('info', 'form', 'Chào mừng', '<p class="sub">Thiết bị chưa được cài đặt.</p><button class="big" data-act="setup">Cài đặt kiosk</button><p class="small">Phiên bản ' + esc(snap.version) + '</p>');
@@ -745,10 +745,10 @@
       if (ui.screen !== 'attract') resetLocal();
       if (ui.retry && s.state === 'ERROR') return vWait('Vui lòng chờ…');
       switch (s.state) {
-        case 'CREATING': return vWait('Đang tạo mã thanh toán…');
+        case 'CREATING': return vWait('Đang tạo mã thanh toán…', 3);
         case 'RECOVERING': return vWait('Đang kiểm tra lại máy rửa…');
         case 'AWAITING_PAYMENT': return vPay(s);
-        case 'PAID': return vWait(s.washModel === 'SELF_WASH' ? 'Đã nhận thanh toán. Đang chuẩn bị khoang rửa…' : 'Đã nhận thanh toán. Đang khởi động máy…');
+        case 'PAID': return vWait(s.washModel === 'SELF_WASH' ? 'Đã nhận thanh toán. Đang chuẩn bị khoang rửa…' : 'Đã nhận thanh toán. Đang khởi động máy…', 3);
         case 'SELF_READY': return vSelfReady(s);
         case 'POSITIONING': return vPositioning(s);
         case 'WASHING': return s.washModel === 'SELF_WASH' ? vSelfWash(s) : vWashing(s);
@@ -757,7 +757,7 @@
       }
     }
     washTotal = 0;
-    if (focus) return vWait('Đang tạo mã thanh toán…');
+    if (focus) return vWait('Đang tạo mã thanh toán…', 3);
     if (ui.screen === 'bay' && snap.shared && !snap.blockReason && pkg()) return vBay();
     if (snap.blockReason && ui.screen !== 'attract') resetLocal();
     if (ui.screen === 'vtype' && multiType()) return vVtype();

@@ -222,8 +222,8 @@ h2.owner { margin-bottom: calc(var(--u) * .6); }
 .qr { width: calc(var(--u) * 46); height: calc(var(--u) * 46); background: #fff; border-radius: calc(var(--u) * 2.4); padding: calc(var(--u) * 1); }
 .qr svg { width: 100%; height: 100%; display: block; }
 .qrnote { margin: calc(var(--u) * 1.8) 0 0; font-size: calc(var(--u) * 2.2); font-weight: 700; text-align: center; }
-.info { flex: 1; display: flex; flex-direction: column; min-width: 0; margin-left: calc(var(--u) * 2.4); padding: calc(var(--u) * 2) calc(var(--u) * 3.4); justify-content: center; background: #fff; border-radius: calc(var(--u) * 2.8); box-shadow: 0 calc(var(--u) * .4) calc(var(--u) * 2) rgba(11,31,58,.08); }
-.info p { margin-bottom: calc(var(--u) * 1.1); }
+.pay .info { flex: 1; display: flex; flex-direction: column; min-width: 0; margin-left: calc(var(--u) * 2.4); padding: calc(var(--u) * 2) calc(var(--u) * 3.4); justify-content: center; background: #fff; border-radius: calc(var(--u) * 2.8); box-shadow: 0 calc(var(--u) * .4) calc(var(--u) * 2) rgba(11,31,58,.08); }
+.pay .info p { margin-bottom: calc(var(--u) * 1.1); }
 .bill { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: calc(var(--u) * 1.6); }
 .bill small { font-size: calc(var(--u) * 2.4); color: var(--muted); }
 .amount { font-size: calc(var(--u) * 7); line-height: 1.1; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
@@ -433,7 +433,7 @@ h2.owner { margin-bottom: calc(var(--u) * .6); }
 .portrait .qrbox { flex: 1 0 auto; padding: calc(var(--u) * 2); }
 .portrait .qr { width: calc(var(--u) * 34); height: calc(var(--u) * 34); }
 .portrait .qrnote { margin-top: calc(var(--u) * 1); }
-.portrait .info { flex: none; margin: calc(var(--u) * 2) 0 0; padding: calc(var(--u) * 2.4); }
+.portrait .pay .info { flex: none; margin: calc(var(--u) * 2) 0 0; padding: calc(var(--u) * 2.4); }
 .portrait .paybtns button { flex: 1; }
 .portrait .washing { flex-direction: column; justify-content: center; }
 .portrait .washing .ring { width: calc(var(--u) * 44); height: calc(var(--u) * 44); }

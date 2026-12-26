@@ -22,7 +22,8 @@ if (!out) { console.error('Cách dùng: node web-preview/scan/build.js <thư m�
 preview.exportStatic(out);
 const kiosk = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 for (const [name, query] of [['mo-hinh-1', '?khoang=3&xe=mc'], ['mo-hinh-2', '?mohinh=2&xe=mc']]) {
-  fs.writeFileSync(path.join(out, name + '.html'), kiosk.replace('<script src="sim.js"></script>', `<script>window.LWC_QUERY = ${JSON.stringify(query)}</script>\n<script src="sim.js"></script>`));
+  fs.writeFileSync(path.join(out, name + '.html'), kiosk.replace('<script src="sim.js"></script>', `<script>window.LWC_QUERY = ${JSON.stringify(query)}</script>\n<script src="sim.js"></script>`)
+    .replace('</body>', '<script src="auto.js"></script>\n</body>'));
 }
 for (const f of fs.readdirSync(__dirname)) if (f !== 'build.js') fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
 
