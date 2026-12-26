@@ -56,6 +56,7 @@ android/app/src/main/assets/ui/   Giao diện cảm ứng (HTML/CSS/JS), dùng c
   admin.js                        Bảng quản trị: tổng quan, khoang rửa, lượt rửa, liên kết, cài đặt, nhật ký
   art.js                          Hình xe, khoang rửa và biểu tượng (SVG vẽ sẵn, không tải từ ngoài)
 web-preview/server.js             Máy chủ web của bản thử (npm start, cổng 3000)
+web-preview/web/                  Bản web của hai mô hình: giao diện trong APK gắn camera đọc biển số của trình duyệt (npm run export-web)
 web-preview/sim.js                Bộ giả lập máy chủ và máy rửa cho bản thử trên web, không nằm trong APK
 tools/plc-simulator.js            Máy rửa giả nói Modbus TCP, chạy trên máy tính để thử qua mạng LAN
 ```

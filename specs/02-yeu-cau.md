@@ -65,6 +65,10 @@ Chủ trạm yêu cầu ngày 25/12/2026. Trang này đọc biển số thật b
 | SCAN-05 | Camera trực tiếp: hai khung hình liền nhau đọc giống nhau mới nhận; xe đứng yên không bị gửi lại, xe đi 5 giây rồi quay lại thì được nhận | Đọc một lần chưa gửi, lần hai gửi, các lần sau không gửi cho tới khi mất biển đủ 5 giây | tự động |
 | SCAN-06 | Trang quét biển số cho thấy từng xe đang ở phần nào: đọc biển số, tiếp khách, rửa xe | Lượt đang chờ trả tiền là phần tiếp khách; đang rửa là phần rửa xe; hết hạn hoặc máy lỗi thì báo lượt không thành | tự động |
 | SCAN-07 | "Chạy trọn quy trình" đưa xe mẫu vào làn, camera đọc thật, rồi tự bấm đúng các nút khách sẽ bấm, không đi tắt bước nào. Mô hình 2 cho xe thứ hai vào khi xe thứ nhất đang rửa | Luôn bấm Xác nhận trước khi chọn dịch vụ; không bao giờ bấm nút hủy hoặc dừng máy | tự động |
+| WEB-01 | Bản web: mỗi mô hình một trang riêng, dùng đúng các file giao diện trong APK | Trang nào cũng nạp đủ file của ứng dụng, thêm bộ đọc biển số; không có nút sang mô hình kia | tự động |
+| WEB-02 | Bản web: ô hình lúc chờ xe là hình trực tiếp từ camera, lúc xác nhận là ảnh xe vừa chụp có khung quanh biển số | Các bước sau trở lại hình của ứng dụng; phần cắt luôn chứa trọn biển số | tự động |
+| WEB-03 | Bản web Mô hình 1: chọn màn hình đặt ở khoang nào, lần sau mở lại vẫn nhớ | Chọn khoang 5 thì đầu trang ghi KHOANG 5 | tự động |
+| WEB-04 | Bản web Mô hình 2: camera đặt ở lối vào chung hoặc ở từng làn | Lối vào chung: khách chọn khoang sau khi chọn gói; xe đang được phục vụ thì không mời lại | tự động |
 
 ## Loại xe
 

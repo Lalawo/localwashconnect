@@ -1,0 +1,27 @@
+/* Phần thêm của bản web: ô hình camera và bảng camera. Khung, màu, chữ lấy từ style.css của ứng dụng. */
+.pic .camview { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+#camOpen { display: flex; align-items: center; margin-left: auto; margin-right: calc(var(--u) * 1.2); }
+#camOpen i { width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); border-radius: 50%; background: #8fa3c0; margin-right: calc(var(--u) * 1); }
+#camOpen i.on { background: #37d67a; }
+footer .banner { margin: 0 calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.35); }
+footer .hot { margin-right: auto; }
+#camOpen { margin-left: 0; }
+.portrait #camOpen { margin-left: auto; }
+.cams { max-width: calc(var(--u) * 112); }
+.cams h3 { font-size: calc(var(--u) * 2.5); margin: calc(var(--u) * 2) 0 calc(var(--u) * 1); }
+.cams .pick, .cams .samples { display: flex; }
+.cams .pick button { flex: 1 1 0; min-height: calc(var(--u) * 7); padding: calc(var(--u) * .8); font-size: calc(var(--u) * 2.4); }
+.cams .pick > * + *, .cams .samples > * + * { margin-left: calc(var(--u) * 1.2); }
+.cams .two { margin-top: calc(var(--u) * 2.4); }
+.sheet.cams .go { display: flex; align-items: center; justify-content: center; margin: 0; min-height: calc(var(--u) * 10); font-size: calc(var(--u) * 2.9); font-weight: 800; border-radius: calc(var(--u) * 1.8); }
+.sheet.cams .filebtn { background: var(--tint); color: var(--brand); cursor: pointer; text-align: center; }
+.cams .off, .cams button:disabled { opacity: .5; }
+.cams .filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
+.cams .filebtn:focus-within { outline: calc(var(--u) * .4) solid var(--brand); }
+.cams .msg { min-height: calc(var(--u) * 3.4); margin-top: calc(var(--u) * 1.2); font-size: calc(var(--u) * 2.3); font-weight: 700; }
+.cams .samples button { flex: 1 1 0; min-width: 0; padding: 0; overflow: hidden; height: calc(var(--u) * 14); min-height: 0; }
+.cams .samples img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cams .foot { display: flex; align-items: center; justify-content: space-between; margin-top: calc(var(--u) * 2.2); }
+.cams .foot button { flex: none; font-size: calc(var(--u) * 2.4); min-height: calc(var(--u) * 7); padding: calc(var(--u) * 1) calc(var(--u) * 2.6); margin-left: calc(var(--u) * 2); }
+.portrait .cams .two { display: grid; grid-template-columns: 1fr 1fr; }
+.portrait .cams .samples button { height: calc(var(--u) * 11); }

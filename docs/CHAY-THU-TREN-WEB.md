@@ -84,6 +84,16 @@ Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc 
 | Chỉ ô tô / Xe máy và ô tô / Xe máy, ô tô, xe tải và xe khách | Trạm rửa nhiều loại xe thì kiosk hỏi "Xe của quý khách là loại nào?" và chỉ hiện gói, giá của loại xe đó. Bản thử: xe máy chỉ có tự rửa, giá 15.000 đ và 25.000 đ; xe tải, xe khách giá gấp đôi ô tô |
 | Mở bảng quản trị (PIN 1234) | Bảng quản trị như trên thiết bị, với số liệu mẫu. Thêm `?quantri=1` vào địa chỉ thì bảng mở sẵn |
 
+## Bản web của từng mô hình, có camera đọc biển số
+
+`npm run export-web` tạo hai thư mục `web-preview/dist/web/mo-hinh-1` và `mo-hinh-2`, mỗi mô hình một trang như mỗi mô hình một file APK.
+Đưa từng thư mục lên một chỗ chứa web có https (camera chỉ chạy trên https hoặc localhost).
+
+- Bấm **Bật camera** để đọc biển số thật từ camera của máy, hoặc chọn một ảnh xe. Hình được đọc ngay trên máy, không gửi đi đâu.
+- Mô hình 1: chọn màn hình đặt ở khoang nào. Mở trang trên mỗi máy một khoang.
+- Mô hình 2: chọn camera nhìn lối vào chung hay một làn.
+- Máy chủ, tiền và máy rửa vẫn là giả lập. Trình duyệt không nối thẳng được với tủ điều khiển máy rửa, bán thật thì dùng APK.
+
 ## Cách 1: chạy trên Vibe Hosting (Nhân Hòa)
 
 Repo này chạy thẳng được trên Vibe Hosting, không cần build trước và không cần cơ sở dữ liệu.

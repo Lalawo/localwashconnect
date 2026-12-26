@@ -546,7 +546,7 @@
       o.anpr = anprOn;
       if (detected && !s) o.detected = { id: detected.id, plateNumber: detected.plateNumber, displayPlate: detected.displayPlate,
         needsConfirmation: detected.needsConfirmation, registered: !!detected.customerName, customerName: detected.customerName,
-        confidence: detected.confidence, capturedAt: detected.capturedAt, entrance: false,
+        confidence: detected.confidence, capturedAt: detected.capturedAt, entrance: detected.entrance,
         vehicleType: detected.customerName ? (vehicleOf[detected.plateNumber] || null) : null };
       var sj = sessionJson();
       if (sj) o.session = sj;
@@ -732,7 +732,7 @@
        * Camera đọc biển số. kind: 'known' khách quen 51K-123.45 (mặc định), 'new' xe chưa đăng ký 30A-999.99,
        * 'unsure' đọc chưa chắc chắn 51K-128.45, hoặc một biển số bất kỳ.
        */
-      detectPlate: function (kind, conf) {
+      detectPlate: function (kind, conf, entrance) {
         step();
         var unsure = kind === 'unsure' || conf < 90; // máy chủ thật cũng hỏi lại khách khi dưới 90
         if (!anprOn) return 'Trạm đang không có camera. Bật lại camera ở phần Camera đọc biển số.';
@@ -741,7 +741,7 @@
         if (s && s.plateNumber === plate) return 'Xe này đang được phục vụ nên camera đọc lại cũng không mời.';
         var name = owners[plate];
         detected = { id: 'anpr-web-' + (opts.bayNo || 1) + '-' + (++anprSeq), plateNumber: plate, displayPlate: displayPlate(plate), needsConfirmation: unsure,
-          customerName: name ? maskName(name) : null, at: now(), capturedAt: new Date(now()).toISOString(), confidence: conf >= 0 ? Math.round(conf) : kind === 'unsure' ? 72 : 96 };
+          customerName: name ? maskName(name) : null, entrance: !!entrance, at: now(), capturedAt: new Date(now()).toISOString(), confidence: conf >= 0 ? Math.round(conf) : kind === 'unsure' ? 72 : 96 };
         lastRead = detected.displayPlate;
         log('GIẢ LẬP: camera đọc được biển số ' + detected.displayPlate + (name ? ' (khách quen)' : ' (chưa đăng ký)') + (unsure ? ', chưa chắc chắn' : ''));
         return '';
@@ -909,7 +909,7 @@
     };
 
     log('Mở bản thử trên web');
-    return { bridge: bridge, test: test, timings: T, snapshot: snapshotObj, linkRow: linkRow };
+    return { bridge: bridge, test: test, timings: T, setNo: function (no) { opts.singleNo = String(no); }, snapshot: snapshotObj, linkRow: linkRow };
   }
 
   // =====================================================================
@@ -956,8 +956,16 @@
       bridge[f] = function () { return cur ? sim(cur).bridge[f].apply(null, arguments) : none[f]; };
     });
     return { bridge: bridge, bays: sims, count: count,
-      /** Camera ở làn lane đọc được biển số (trang quét biển số). */
-      scan: function (lane, plate, conf) { return sim(lane) ? sim(lane).test.detectPlate(plate, conf) : 'Không có làn ' + lane; },
+      /** Camera ở làn lane đọc được biển số. lane 0 là camera ở lối vào chung: khoang nào còn trống thì giữ hộ lần đọc, khách chọn khoang sau. */
+      scan: function (lane, plate, conf) {
+        if (!lane) {
+          var key = String(plate).toUpperCase().replace(/[^A-Z0-9]/g, ''), all = sims.map(function (x) { return x.snapshot(); });
+          if (all.some(function (o) { return o.session && o.session.plateNumber === key; })) return 'Xe này đang được phục vụ nên camera đọc lại cũng không mời.';
+          var free = all.map(function (o, k) { return o.session ? 9 : !o.salesOpen ? 6 : o.detected ? 3 : 0; }), best = free.indexOf(Math.min.apply(null, free));
+          return sims[best].test.detectPlate(plate, conf, true);
+        }
+        return sim(lane) ? sim(lane).test.detectPlate(plate, conf) : 'Không có làn ' + lane;
+      },
       current: function () { return cur; }, setBayButtons: function (on) { buttons = !!on; } };
   }
 
