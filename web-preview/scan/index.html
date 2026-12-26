@@ -260,7 +260,7 @@ iframe{width:100%;height:100%;border:0;display:block}[hidden]{display:none!impor
   function load(m) {
     model = m; press($('model'), $('model').querySelector('[data-m="' + m + '"]')); $('lane').hidden = m !== 2;
     gate.reset(); pending = null; cars = {}; $('cars').replaceChildren();
-    $('kiosk').src = 'mo-hinh-' + m + '.html?' + Date.now();
+    $('kiosk').src = 'mo-hinh-' + m + '.html'; // gán lại cùng địa chỉ vẫn tải lại từ đầu
   }
   $('model').onclick = function (e) {
     var b = e.target.closest('button');
