@@ -27,5 +27,11 @@ public interface Backend {
      */
     JSONObject getLatestPlate(int maxAgeSeconds) throws ApiException;
 
+    /**
+     * Gửi một lần đọc biển số của camera (POST /device/anpr/events). Máy chủ gắn nó với khoang của khóa thiết bị này và trả về
+     * lần đọc cùng xe, khách quen (cùng dạng với getLatestPlate). Gửi lại cùng externalEventId không tạo bản ghi mới.
+     */
+    JSONObject postPlateEvent(JSONObject body) throws ApiException;
+
     boolean isDemo();
 }

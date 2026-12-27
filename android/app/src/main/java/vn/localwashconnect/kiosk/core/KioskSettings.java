@@ -19,6 +19,8 @@ public final class KioskSettings {
     public int recoveryWaitS = 20;
     public long anprPollMs = 3000;
     public int anprMaxAgeS = 180;
+    /** Xe vào làn khi khoang còn bận với khách trước: nhớ biển số tối đa ngần này giây để mời ngay khi khoang trống (ANPR-14). Máy chủ cho tối đa 900. */
+    public int anprQueueS = 900;
 
     // ----- Tự rửa -----
     /** Đã trả tiền mà quá ngần này giây không bấm Bắt đầu thì bỏ dở lượt (máy chủ ghi credit). */
@@ -35,6 +37,14 @@ public final class KioskSettings {
     public int functionMaxFailures = 4;
     /** Chu kỳ hỏi máy chủ về lượt đang tự rửa, để làm theo nhân viên. */
     public long visitPollMs = 3000;
+
+    /** Khoang có nút Bắt đầu và Tạm dừng nối vào bộ điều khiển (30012, 30013). Tắt thì bỏ qua hai thanh ghi này (BTN-01). */
+    public boolean bayButtons = false;
+
+    /** Màn hình này coi đây là khoang số mấy, để so với số khoang bộ điều khiển báo. 0 = không so (LNK-03). */
+    public int bayNumber = 0;
+    /** Xe vừa rửa xong đang chạy ra: camera đọc lại biển này trong ngần này giây thì không coi là khách mới (ANPR-11). */
+    public int washedPlateS = 120;
 
     // ----- Tiền mặt -----
     /** Mỗi xung của máy nhận tiền giấy ứng với bao nhiêu đồng. */

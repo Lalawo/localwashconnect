@@ -111,6 +111,9 @@ public final class HttpBackend implements Backend {
         JSONObject r = obj(call("GET", "/device/anpr/latest?maxAgeSeconds=" + maxAgeSeconds, null, null, null));
         return r.isNull("detection") ? null : r.optJSONObject("detection");
     }
+    @Override public JSONObject postPlateEvent(JSONObject body) throws ApiException {
+        return obj(call("POST", "/device/anpr/events", body, null, null));
+    }
     @Override public JSONObject heartbeat(JSONObject body) throws ApiException {
         return obj(call("POST", "/device/heartbeat", body, null, null));
     }

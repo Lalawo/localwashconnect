@@ -51,7 +51,7 @@ public class ContractTest extends AgentTestBase {
         waitSalesOpen(r);
 
         // 1. Camera đọc biển xe chưa đăng ký, khách điền chủ xe, rửa tự động, đánh giá, xe ra.
-        b.simulateDetection("30A99999", false);
+        r.agent.onPlateRead(PlateRead.of("30A-999.99", 97, "cam-1", ""), false);   // đường thật: camera gửi về màn hình
         waitFor("kiosk thấy biển số", 3000, () -> r.agent.snapshot().optJSONObject("detected") != null);
         assertNull(r.agent.select("STANDARD", List.of("UNDERBODY"), "vietqr", "30A99999", "0912345678", "TRAN THI BINH"));
         waitState(r, Agent.AWAITING_PAYMENT, 3000);
@@ -124,6 +124,13 @@ public class ContractTest extends AgentTestBase {
                     if (body.has("message") && !body.isNull("message") && body.optString("message").length() > 500) problems.add("ack: message > 500");
                     if (body.has("message") && body.isNull("message")) problems.add("ack: message null (máy chủ chỉ nhận chuỗi hoặc bỏ trường)");
                     break;
+                case "anprEvent":
+                    if (body.optString("externalEventId").isEmpty() || body.optString("externalEventId").length() > 100) problems.add("anprEvent: externalEventId 1..100");
+                    if (body.optString("rawPlate").isEmpty() || body.optString("rawPlate").length() > 32) problems.add("anprEvent: rawPlate 1..32");
+                    if (body.optInt("confidence", -1) < 0 || body.optInt("confidence") > 100) problems.add("anprEvent: confidence 0..100");
+                    if (Agent.parseTime(body.optString("capturedAt")) <= 0) problems.add("anprEvent: capturedAt");
+                    enumField(body, "direction", false, problems, "entry", "exit");
+                    break;
                 case "anprLatest":
                     int age = body.optInt("maxAgeSeconds");
                     if (age < 10 || age > 900) problems.add("anpr: maxAgeSeconds ngoài 10..900: " + age);
@@ -133,7 +140,7 @@ public class ContractTest extends AgentTestBase {
         }
         if (!problems.isEmpty()) fail("Sai hợp đồng API:\n" + String.join("\n", new ArrayList<>(new java.util.LinkedHashSet<>(problems))));
         assertTrue("đã thử đủ các loại yêu cầu: " + seenOps,
-            seenOps.containsAll(Arrays.asList("heartbeat", "createVisit", "events", "cancelVisit", "paymentIntent", "ackCommand", "anprLatest")));
+            seenOps.containsAll(Arrays.asList("heartbeat", "createVisit", "events", "cancelVisit", "paymentIntent", "ackCommand", "anprLatest", "anprEvent")));
         assertTrue("đã thử các sự kiện chính: " + seenTypes, seenTypes.containsAll(Arrays.asList("wash.started", "wash.completed",
             "stage.started", "stage.completed", "visit.rated", "cash.inserted", "vehicle.exited", "kiosk.started")));
     }

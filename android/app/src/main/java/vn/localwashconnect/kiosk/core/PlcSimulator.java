@@ -26,7 +26,7 @@ public final class PlcSimulator implements RegisterIo {
     /** Tốc độ riêng cho giai đoạn xe vào vị trí, để khách kịp đọc hướng dẫn Tiến/Dừng khi chạy thử. */
     private final double positioningSpeed;
     private final int[] hr = new int[RegisterDriver.HR_COUNT];
-    private final int[] ir = new int[RegisterDriver.IR_COUNT];
+    private final int[] ir = new int[RegisterDriver.IR_COUNT + 1];
     private int lastSeq = 0;
     private double phaseT = 0, hbT = 0;
     private int[] plan = PROGRAMS[0];          // số giây từng công đoạn
@@ -101,6 +101,13 @@ public final class PlcSimulator implements RegisterIo {
         cashPulses = (cashPulses + n) & 0xffff;
         ir[RegisterDriver.IR_CASH] = cashPulses;
     }
+    /** Khách bấm nút Bắt đầu / Tiếp tục, hoặc nút Tạm dừng, gắn tại khoang. */
+    public synchronized void pressStart() { ir[RegisterDriver.IR_START] = (ir[RegisterDriver.IR_START] + 1) & 0xffff; }
+    public synchronized void pressPause() { ir[RegisterDriver.IR_PAUSE] = (ir[RegisterDriver.IR_PAUSE] + 1) & 0xffff; }
+    /** PLC mất điện rồi bật lại: các bộ đếm nút về 0. */
+    public synchronized void resetButtons() { ir[RegisterDriver.IR_START] = 0; ir[RegisterDriver.IR_PAUSE] = 0; }
+    /** Số khoang ghi trong bộ điều khiển (30014). */
+    public synchronized void setBayCode(int n) { ir[RegisterDriver.IR_BAY_CODE] = n; }
     public synchronized boolean cashEnabled() { return hr[RegisterDriver.HR_CASH_ENABLE] == 1; }
 
     /** Nhật ký bật/tắt chức năng tự rửa, ví dụ [WATER, OFF, FOAM, OFF]. */

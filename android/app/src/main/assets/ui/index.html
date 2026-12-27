@@ -4,21 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="color-scheme" content="light">
-<meta name="theme-color" content="#06224a">
+<meta name="theme-color" content="#0b1f3a">
 <title>LocalWashConnect</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="banner" class="banner hidden"><span id="bannerText"></span><span id="bannerExtra"></span></div>
 <header id="top">
   <div id="hold" class="hold"></div>
-  <div class="brand"><span class="drop"></span><span id="station">Washconnect</span></div>
-  <div class="hot">Hỗ trợ: <b id="hotline">—</b></div>
+  <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6.500 7 6.500 11.500a6.500 6.500 0 0 1-13 0C5.500 10 12 3 12 3z"/></svg></span><span id="station">Washconnect</span></div>
+  <div id="bay" class="baytag hidden"></div>
+  <div id="clock" class="clk"></div>
 </header>
 <main id="main"></main>
+<footer>
+  <div class="hot">Hỗ trợ <b id="hotline">—</b></div>
+  <div id="banner" class="banner hidden"><span id="bannerText"></span><span id="bannerExtra"></span></div>
+  <button id="staffBtn" type="button">Quản trị</button>
+</footer>
 <div id="toast" class="toast hidden"></div>
 <div id="overlay" class="overlay hidden"></div>
 <script src="qrcode.js"></script>
+<script src="station.js"></script>
+<script src="art.js"></script>
+<script src="admin.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

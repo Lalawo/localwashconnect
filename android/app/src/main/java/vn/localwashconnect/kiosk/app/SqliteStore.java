@@ -17,8 +17,12 @@ import vn.localwashconnect.kiosk.core.Store;
 
 /** Lưu trữ SQLite trên thiết bị: phiên rửa, lịch sử chuyển trạng thái, hàng đợi sự kiện, nhật ký. */
 public final class SqliteStore extends SQLiteOpenHelper implements Store {
-    public SqliteStore(Context ctx) {
-        super(ctx, "kiosk.db", null, 1);
+    /** Mô hình 1: một khoang, một file. */
+    public SqliteStore(Context ctx) { this(ctx, "kiosk.db"); }
+
+    /** Mô hình 2: mỗi khoang một file riêng, để lượt, tiền và sự kiện của các khoang không bao giờ lẫn vào nhau. */
+    public SqliteStore(Context ctx, String file) {
+        super(ctx, file, null, 1);
         setWriteAheadLoggingEnabled(true);
     }
 
