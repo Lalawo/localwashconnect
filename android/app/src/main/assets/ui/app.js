@@ -37,7 +37,7 @@
 
   var SVG_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l9 10h-5.6V21H8.6v-8.5H3z"/></svg>';
   var SVG_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5l9-10h-5.6V3H8.6v8.5H3z"/></svg>';
-  var SVG_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M6.5 10.2h11v3.6h-11z" fill="#0e9f5b"/></svg>';
+  var SVG_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M6.5 10.2h11v3.6h-11z" fill="#101418"/></svg>';
 
   var METHOD_NAMES = { vietqr: 'Ngân hàng (VietQR)', momo: 'MoMo', zalopay: 'ZaloPay', vnpay: 'VNPay', cash: 'Tiền mặt' };
   var METHOD_TABS = { vietqr: 'Ngân hàng<span class="wideonly"> (VietQR)</span>' };
@@ -128,7 +128,7 @@
   }
   function resetLocal() {
     ui.screen = 'attract'; ui.model = null; ui.pkgId = null; ui.opts = {}; ui.plate = ''; ui.phone = ''; ui.field = 'plate'; ui.plateTouched = false; ui.plateFromCamera = false;
-    ui.cam = null; ui.plateOk = false; ui.ownerName = ''; ui.ownerDone = false; ui.ownerForced = false; ui.ofield = 'name'; ui.wantPay = false;
+    ui.cam = null; ui.plateOk = false; ui.ownerName = ''; ui.ownerDone = false; ui.ownerForced = false; ui.ownerAsk = false; ui.ofield = 'name'; ui.wantPay = false;
     ui.vtype = null; ui.vtypeFromCam = false; ui.vtypeAsked = false; ui.plateSkipped = false; ui.bayPick = 0; ui.camBay = 0; ui.lane = 0;
   }
 
@@ -178,10 +178,14 @@
   }
   /** Che họ tên như máy chủ che tên khách quen: TRAN THI BINH thành TRAN T. B. (OWNER-04). */
   function maskName(n) { var w = String(n || '').replace(/^ +| +$/g, '').split(/ +/); return w[0] + w.slice(1).map(function (x) { return ' ' + x.charAt(0) + '.'; }).join(''); }
-  /** Hỏi thông tin chủ xe khi biển camera đọc chưa đăng ký, khi khách đã sửa biển (chưa biết đăng ký chưa), hoặc khi máy chủ đòi. */
+  /**
+   * Hỏi thông tin chủ xe. Trạm để "optional" thì không chặn khách vãng lai: chỉ hỏi khi khách tự bấm Lưu xe vào app.
+   * Trạm để "required" thì hỏi khi biển chưa đăng ký hoặc khách đã sửa biển (máy chủ không cho tạo lượt nếu thiếu).
+   */
   function needOwner() {
     if (ui.ownerDone || ownerMode() === 'off') return false;
-    if (ui.ownerForced) return true;
+    if (ui.ownerForced || ui.ownerAsk) return true;
+    if (ownerMode() === 'optional') return false;
     if (!ui.cam || !ui.plate) return false;
     return !camPlate() || !ui.cam.registered;
   }
@@ -197,6 +201,12 @@
   function nextCar() {
     var l = snap.shared ? snap.waiting || [] : snap.detected ? [snap.detected] : [];
     return l.filter(function (d) { return d.id && !wasSeen(d.id); })[0] || null;
+  }
+  /** Gói lần trước của xe này nếu trạm (và khoang xe đang đứng) còn bán (RET-01), không thì null. */
+  function lastPkg() {
+    var c = ui.cam;
+    if (!c || !c.lastPackageId || !camPlate() || ui.wantPay) return null;
+    return packages().filter(function (p) { return forType(p) && !needVtype() && String(p.id) === String(c.lastPackageId); })[0] || null;
   }
   function useCam(d) {
     markSeen(d.id); ui.cam = d; ui.lane = d.entrance || d.laneOpen === false ? 0 : d.bay || 0;
@@ -364,7 +374,7 @@
         '<h1>Mời quý khách rửa xe</h1><p class="sub"><b class="free">' + free + ' khoang đang trống.</b> ' + (hasCamera() ? 'Chạy xe vào làn, camera tự nhận diện biển số.' : 'Chọn gói, trả tiền tại đây rồi chạy xe vào khoang.') + '</p>' +
         '<button class="big" data-act="start">Chạm để bắt đầu</button>' + demoArrive();
     }
-    return stepBar(-1) + call + split(snap.blockReason || snap.allBusy ? 'wash' : 'arrive', d && d.plateNumber, d && d.vehicleType, head, 'lobby') + tiles +
+    return stepBar(-1) + call + split(snap.blockReason ? 'stop' : snap.allBusy ? 'full' : 'arrive', d && d.plateNumber, d && d.vehicleType, head, 'lobby') + tiles +
       (bays.some(function (b) { return b.hasSession; }) ? '<p class="small foot">Quý khách đang rửa: chạm vào số khoang của mình để mở lại lượt.</p>' : '');
   }
 
@@ -406,8 +416,8 @@
     var title = d ? 'Mời quý khách rửa xe' : cam ? 'Mời quý khách chạy xe vào làn' : 'Xin kính chào quý khách';
     var sub = d ? '' : cam ? 'Camera sẽ tự nhận diện biển số xe' : 'Chạm để bắt đầu, nhập biển số xe rồi chọn dịch vụ';
     var cash = (snap.methods || []).indexOf('cash') >= 0;
-    var facts = models().map(function (m) { return MODELS[m] ? '<span>' + A.icon(MODELS[m].icon) + MODELS[m].name + '</span>' : ''; }).join('') +
-      '<span>' + A.icon('pay') + 'Quét mã' + (cash ? ', tiền mặt' : '') + '</span>';
+    var facts = models().map(function (m) { return MODELS[m] ? '<span>' + MODELS[m].name + '</span>' : ''; }).join('') +
+      '<span>Trả bằng mã QR' + (cash ? ', tiền mặt' : '') + '</span>';
     return stepBar(-1) + split(d ? 'found' : 'arrive', d && d.plateNumber, d && d.vehicleType, top + '<h1>' + title + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') +
       '<div class="facts">' + facts + '</div><button class="big" data-act="start">Chạm để bắt đầu</button>' + demoArrive(), 'home');
   }
@@ -427,23 +437,22 @@
 
   /**
    * Bảng dịch vụ (FLOW-03): hình thức rửa là hai thẻ ở trên, các gói của hình thức đang chọn nằm ngay bên dưới, giá và tổng tiền ở cùng một màn hình.
+   * Mỗi gói một dòng như bảng giá treo ở trạm: tên, việc máy làm, số phút, giá.
    * Công đoạn và số giây lấy từ quy trình của gói (WashConnect cấu hình). Máy chủ đời cũ chỉ có danh sách tên bước.
    */
   function vPackages() {
-    var ms = models(), ps = pkgsOf(ms.length > 1 ? ui.model : null), p = pkg();
+    var ms = models(), ps = pkgsOf(ms.length > 1 ? ui.model : null), p = pkg(), last = lastPkg();
     var tabs = ms.length > 1 ? '<div class="tabs">' + ms.map(function (m) {
       var info = MODELS[m] || { name: m, icon: 'drop', desc: '' };
       return '<div class="tab' + (m === ui.model ? ' sel' : '') + '" data-act="model" data-id="' + esc(m) + '">' + A.icon(info.icon) + '<div><b>' + info.name + '</b> <span>' + info.desc + '</span></div></div>';
     }).join('') + '</div>' : '';
     var cards = ps.map(function (x) {
-      var steps = x.stages && x.stages.length
-        ? x.stages.map(function (s) { return '<li>' + A.icon('check') + '<em>' + esc(s.name) + '</em> <span>' + dur(s.seconds) + '</span></li>'; }).join('')
-        : (x.steps || []).map(function (s) { return '<li>' + A.icon('check') + '<em>' + esc(s) + '</em></li>'; }).join('');
+      var list = x.stages && x.stages.length ? x.stages.filter(function (s) { return s.seconds > 10; }).map(function (s) { return s.name; }) : x.steps || [];
       var secs = x.totalSeconds || x.durationSeconds;
       return '<div class="pkg' + (String(x.id) === String(ui.pkgId) ? ' sel' : '') + '" data-act="pkg" data-id="' + esc(x.id) + '"><i class="dot">' + A.icon('check') + '</i>' +
-        '<div class="name">' + esc(x.name) + '</div><div class="price">' + vnd(x.price) + '</div>' +
-        (secs ? '<div class="dur">' + A.icon('clock') + 'Khoảng ' + Math.ceil(secs / 60) + ' phút</div>' : '') +
-        (steps ? '<ul>' + steps + '</ul>' : (x.description ? '<p>' + esc(x.description) + '</p>' : '')) + '</div>';
+        '<div class="pn"><div class="name">' + esc(x.name) + (last && last.id === x.id ? ' <em>Lần trước quý khách chọn gói này</em>' : '') + '</div>' +
+        '<p>' + esc(list.length ? list.map(function (n, i) { return i ? n.charAt(0).toLowerCase() + n.slice(1) : n; }).join(', ') : x.description || '') + '</p></div>' +
+        '<div class="dur">' + (secs ? '<b>' + Math.ceil(secs / 60) + '</b> phút' : '') + '</div><div class="price">' + vnd(x.price) + '</div></div>';
     }).join('');
     var opts = p && (p.options || []).length ? '<div class="opts"><span class="ol">Thêm:</span>' + p.options.map(function (o) {
       return '<div class="opt' + (ui.opts[o.code] ? ' sel' : '') + '" data-act="opt" data-id="' + esc(o.code) + '"><i class="dot">' + A.icon('check') + '</i>' + esc(o.name) + ' <b>' + vnd(o.price) + '</b></div>';
@@ -493,16 +502,19 @@
   }
 
   // Bước 2 (FLOW-02): camera đọc được biển số thì khách luôn bấm Xác nhận rồi mới chọn dịch vụ. Sai thì sửa (ANPR-07).
+  // Khách có app: chào bằng tên đã che, một nút là rửa như lần trước (RET-01). Khách chưa có app: xác nhận rồi rửa bình thường (RET-03).
   function vPlateCheck() {
-    var c = ui.cam, known = camPlate() && c.registered, t = VTYPES[ui.vtype], others = otherCars();
+    var c = ui.cam, known = camPlate() && c.registered, t = VTYPES[ui.vtype], others = otherCars(), last = lastPkg();
+    var facts = [lane() ? 'Khoang ' + ui.lane : '', t ? t.name : '', known ? 'Xe đã có trong app' : 'Xe chưa có trong app'].filter(function (x) { return x; });
     return stepBar(1) + split('found', ui.plate, ui.vtype,
       '<p class="sub">' + (known ? 'Xin kính chào quý khách' + (c.customerName ? ' <b>' + esc(c.customerName) + '</b>' : '') : 'Camera vừa đọc được biển số') + '</p>' +
-      '<h1>Mời quý khách xác nhận biển số xe</h1><div class="plate">' + esc(fmtPlate(ui.plate)) + '</div>' +
-      '<div class="facts">' + (lane() ? '<span>Khoang ' + ui.lane + '</span>' : '') + (t ? '<span>' + A.icon(t.icon) + t.name + '</span>' : '') +
-      '<span>' + (known ? A.icon('check') + 'Xe đã đăng ký' : A.icon('form') + 'Xe chưa đăng ký') + '</span></div>' +
+      '<h1 class="ask">Mời quý khách xác nhận biển số xe</h1><div class="plate">' + esc(fmtPlate(ui.plate)) + '</div>' +
+      '<div class="facts">' + facts.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
       (c.needsConfirmation ? '<p class="warnline">Camera đọc chưa rõ. Vui lòng so lại với biển số trên xe.</p>' : '') +
-      '<button class="big" data-act="plateYes">Xác nhận</button>' +
-      '<div class="acts"><button class="ghost" data-act="plateNo">Sửa biển số</button><button class="ghost" data-act="' + (ui.wantPay ? 'toPackages' : 'home') + '">Quay lại</button></div>' +
+      (last ? '<button class="big rep" data-act="plateRepeat">Xác nhận, rửa như lần trước <small>' + esc(last.name) + ', ' + vnd(last.price) + '</small></button>' +
+        '<button class="ok wide1" data-act="plateYes">Xác nhận, chọn gói khác</button>' : '<button class="big" data-act="plateYes">Xác nhận</button>') +
+      '<div class="acts"><button class="ghost" data-act="plateNo">Sửa biển số</button><button class="ghost" data-act="' + (ui.wantPay ? 'toPackages' : 'home') + '">Quay lại</button>' +
+      (!known && ownerMode() === 'optional' ? '<button class="text" data-act="saveCar">Lưu xe vào app (không bắt buộc)</button>' : '') + '</div>' +
       (others.length && !ui.wantPay ? '<div class="others"><span>Xe khác đang chờ:</span>' + others.slice(0, 3).map(function (d) {
         return '<button class="pl" data-act="start" data-id="' + (d.bay || 0) + '">' + esc(d.displayPlate || d.plateNumber) + '</button>';
       }).join('') + '</div>' : ''));
@@ -635,11 +647,9 @@
       '<p class="small">Còn ' + mmss(s.selfStartLeftS) + ' để bắt đầu. Quá thời gian này, số tiền được giữ lại cho quý khách.</p>', 'nocam');
   }
 
-  /** Vòng tròn thời gian: phần đã chạy tô màu, số lớn ở giữa. */
-  function ring(pct, time, note) {
-    var c = 2 * Math.PI * 88;
-    return '<div class="ring"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="rb" cx="100" cy="100" r="88"/><circle class="rf" cx="100" cy="100" r="88" transform="rotate(-90 100 100)" stroke-dasharray="' + c.toFixed(1) + '" style="stroke-dashoffset:' + (c * (1 - pct / 100)).toFixed(1) + '"/></svg>' +
-      '<div class="rt"><div class="clock">' + time + '</div><small>' + note + '</small></div></div>';
+  /** Đồng hồ như trên tủ rửa xe: số điện tử lớn, thanh chạy bên dưới. */
+  function timer(pct, time, note) {
+    return '<div class="timer"><small>' + note + '</small><div class="clock">' + time + '</div><div class="tb1"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
   }
 
   // Tự rửa, đang chạy: mỗi công đoạn một đồng hồ đếm ngược.
@@ -669,7 +679,7 @@
       }
       if (st.canPause) btns += '<button class="ghost" data-act="stagePause">Tạm dừng</button>';
     }
-    return stepBar(4) + '<div class="washing ' + cls + '">' + ring(pct, clock, 'Bước ' + idx + '/' + list.length) +
+    return stepBar(4) + '<div class="washing ' + cls + '">' + timer(pct, clock, 'Bước ' + idx + '/' + list.length) +
       '<div class="side"><p class="sub">' + esc(s.packageName) + '</p><h1>' + esc(st.name) + '</h1><p class="sub hint">' + hint + '</p>' +
       '<div class="acts">' + btns + '</div>' + stageChips(list) +
       '<p class="small">Cả lượt còn khoảng ' + mmss(s.remainingS) + '. Khẩn cấp: bấm nút đỏ DỪNG KHẨN CẤP tại khoang.</p></div></div>';
@@ -679,7 +689,7 @@
   function vWashing(s) {
     if (s.remainingS > washTotal) washTotal = s.remainingS;
     var pct = washTotal > 0 ? Math.min(100, Math.max(2, 100 - (s.remainingS / washTotal) * 100)) : 5;
-    return stepBar(4) + split('wash', s.plateNumber, s.vehicleType, '<div class="now">' + ring(pct, s.remainingS > 0 ? mmss(s.remainingS) : '…', 'còn lại') +
+    return stepBar(4) + split('wash', s.plateNumber, s.vehicleType, '<div class="now">' + timer(pct, s.remainingS > 0 ? mmss(s.remainingS) : '…', 'còn lại') +
       '<div><p class="sub">Đang rửa xe · ' + esc(s.packageName) + '</p><h1>' + (s.stepEstimated && s.stepName ? 'Khoảng bước: ' : '') + esc(s.stepName || 'Máy đang chạy') + '</h1></div></div>' +
       stageChips(s.stages) + (s.stepEstimated ? '<p class="small">Máy không báo từng công đoạn nên bước đang chạy chỉ là ước tính theo thời gian.</p>' : '') +
       '<p class="warnline">Vui lòng ngồi trong xe, không mở cửa. Khẩn cấp: bấm nút đỏ DỪNG KHẨN CẤP tại trạm hoặc bấm còi.</p>' +
@@ -697,6 +707,8 @@
       : s.exitPending ? 'Mời quý khách lái xe ra khỏi khu rửa để xe sau vào. Cảm ơn quý khách!' : 'Cảm ơn quý khách. Hẹn gặp lại!';
     return stepBar(s.exited ? 6 : 5) + split('out', s.plateNumber, s.vehicleType, '<h1>' + title + '</h1><p class="sub">' + sub + '</p>' +
       '<div class="rate"><p>' + (s.stars ? 'Cảm ơn quý khách đã đánh giá.' : 'Quý khách hài lòng chứ?') + '</p><div class="stars">' + stars + '</div></div>' +
+      (s.plateNumber && s.registered ? '<p class="inapp">Lượt rửa này đã có trong app của quý khách.</p>'
+        : s.plateNumber && hasCamera() ? '<p class="small">Thêm biển số ' + esc(fmtPlate(s.plateNumber)) + ' vào app của trạm, lần sau camera nhận ra xe ngay.</p>' : '') +
       '<p class="small">Chưa hài lòng? Gọi ' + esc(snap.hotline || 'nhân viên trạm') + '</p>', 'nocam');
   }
 
@@ -861,6 +873,12 @@
         break;
       case 'toPackages': ui.screen = 'packages'; ui.wantPay = false; break;
       case 'plateYes': ui.plateOk = true; proceed(); break;
+      case 'plateRepeat':
+        var lp = lastPkg();
+        if (!lp) break;
+        ui.plateOk = true; ui.model = modelOf(lp); ui.pkgId = lp.id; ui.opts = {}; ui.wantPay = true; proceed();
+        break;
+      case 'saveCar': if (ownerMode() !== 'optional') break; ui.plateOk = true; ui.ownerAsk = true; proceed(); break;
       case 'plateNo': ui.screen = 'plateFix'; ui.field = 'plate'; break;
       case 'plateFixBack':
         if (ui.cam) { ui.plate = ui.cam.plateNumber; ui.screen = 'plateCheck'; }
@@ -892,14 +910,16 @@
       case 'ownerOk':
         if (!nameOk(ui.ownerName)) { toast('Họ tên chủ xe cần từ 2 đến 60 chữ cái'); ui.ofield = 'name'; break; }
         if (!phoneOk(ui.phone)) { toast('Số điện thoại cần đủ 10 số, bắt đầu bằng số 0'); ui.ofield = 'phone'; break; }
-        ui.ownerName = ui.ownerName.replace(/^ +| +$/g, ''); ui.ownerDone = true; ui.ownerForced = false; proceed();
+        ui.ownerName = ui.ownerName.replace(/^ +| +$/g, ''); ui.ownerDone = true; ui.ownerForced = false; ui.ownerAsk = false; proceed();
         break;
       case 'ownerSkip':
         if (ownerMode() !== 'optional' || ui.ownerForced) break;
-        ui.ownerDone = true; ui.ownerName = ''; proceed();
+        ui.ownerDone = true; ui.ownerAsk = false; ui.ownerName = ''; proceed();
         break;
       case 'ownerBack':
-        if (ui.wantPay) { ui.wantPay = false; ui.ownerForced = false; ui.screen = 'packages'; } else resetLocal();
+        if (ui.wantPay) { ui.wantPay = false; ui.ownerForced = false; ui.screen = 'packages'; }
+        else if (ui.ownerAsk) { ui.ownerAsk = false; ui.plateOk = false; ui.screen = 'plateCheck'; }
+        else resetLocal();
         break;
       case 'field': ui.field = id; break;
       case 'key':

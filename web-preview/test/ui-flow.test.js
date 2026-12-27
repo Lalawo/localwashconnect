@@ -137,15 +137,82 @@ test('WEB-06, OWNER-01, ANPR-09: xe chưa đăng ký, khách đăng ký rồi đ
   assert.equal(r.sim.test.ownerOf('30A99999'), 'TRAN THI BINH', 'máy chủ đã đăng ký xe');
 });
 
-test('WEB-06, OWNER-01: trạm cho bỏ qua thì khách bấm Bỏ qua vẫn mua được, không gửi thông tin chủ xe', () => {
+test('RET-03, OWNER-02: khách chưa có app xác nhận biển số rồi chọn gói ngay, không bị bắt điền họ tên', () => {
   const r = uiRig({ ownerInfo: 'optional' });
   r.sim.test.detectNew();
+  r.refresh();
+  assert.match(r.text(), /Xe chưa có trong app/);
+  assert.ok(!r.has('plateRepeat'), 'chưa có lần trước');
   r.confirm();
-  r.click('ownerSkip');
+  assert.ok(!r.has('ownerOk'), 'không hiện màn hình họ tên, số điện thoại');
   choosePackageAndPay(r);
   assert.equal(r.sim.test.info().session, 'CREATING');
+  assert.equal(r.sim.test.info().plateSource, 'anpr');
   assert.equal(r.sim.test.info().owner, null);
   assert.equal(r.calls[0][5], '');
+  r.wait(1000);
+  assert.equal(r.sim.snapshot().session.registered, false);
+});
+
+test('OWNER-01, OWNER-02: khách tự bấm Lưu xe vào app thì mới điền; quay lại hay bỏ qua đều rửa được', () => {
+  const r = uiRig({ ownerInfo: 'optional' });
+  r.sim.test.detectNew();
+  r.refresh();
+  r.click('saveCar');
+  assert.ok(r.has('ownerOk'));
+  r.click('ownerBack');
+  assert.ok(r.has('plateYes'), 'quay lại màn hình xác nhận biển số');
+  r.click('saveCar');
+  r.type('okey', 'TRAN BINH');
+  r.click('ofield', 'phone');
+  r.type('okey', '0912345678');
+  r.click('ownerOk');
+  choosePackageAndPay(r);
+  r.wait(1000);
+  assert.equal(r.sim.test.ownerOf('30A99999'), 'TRAN BINH');
+  assert.equal(r.sim.snapshot().session.registered, true);
+  const k = uiRig({ ownerInfo: 'optional' });
+  k.sim.test.detectNew();
+  k.refresh();
+  k.click('saveCar');
+  k.click('ownerSkip');
+  choosePackageAndPay(k);
+  assert.equal(k.sim.test.info().owner, null);
+});
+
+test('RET-01: khách có app bấm một nút là rửa như lần trước, sang thẳng trả tiền; gói không còn bán thì không mời', () => {
+  const r = uiRig({ ownerInfo: 'optional' });
+  r.sim.test.setLast('51K12345', 'STANDARD');
+  r.sim.test.detectKnown();
+  r.refresh();
+  assert.match(r.text(), /Xin kính chào quý khách NGUYEN V\. A\./);
+  assert.match(r.text(), /rửa như lần trước Tiêu chuẩn, 70\.000 đ/);
+  assert.ok(r.has('plateYes'), 'vẫn chọn gói khác được');
+  r.click('plateRepeat');
+  assert.deepEqual(r.calls[0].slice(0, 4), ['STANDARD', '[]', 'vietqr', '51K12345']);
+  r.wait(1000);
+  assert.ok(r.has('cancel'), 'tới màn hình trả tiền');
+  assert.equal(r.sim.snapshot().session.registered, true);
+  const k = uiRig({ ownerInfo: 'optional' });
+  k.sim.test.setLast('51K12345', 'KHONG_CON_BAN');
+  k.sim.test.detectKnown();
+  k.refresh();
+  assert.ok(!k.has('plateRepeat') && k.has('plateYes'));
+});
+
+test('RET-01, RET-02: rửa xong thì nhớ gói cho lần sau và báo lượt đã có trong app', () => {
+  const r = uiRig({ ownerInfo: 'optional' });
+  r.sim.test.detectKnown();
+  r.confirm();
+  choosePackageAndPay(r, 'AUTOMATIC_WASH', 'PREMIUM');
+  r.wait(1000);
+  r.sim.test.pay();
+  for (let i = 0; i < 400 && !(r.sim.snapshot().session && r.sim.snapshot().session.state === 'COMPLETED'); i++) r.wait(1000);
+  assert.match(r.text(), /Lượt rửa này đã có trong app của quý khách/);
+  r.wait(120000);
+  r.sim.test.detectKnown();
+  r.refresh();
+  assert.match(r.text(), /rửa như lần trước Cao cấp/);
 });
 
 test('WEB-06, ANPR-07: camera đọc chưa chắc chắn thì nhắc khách so lại biển số trước khi xác nhận', () => {
@@ -156,14 +223,12 @@ test('WEB-06, ANPR-07: camera đọc chưa chắc chắn thì nhắc khách so l
   assert.match(r.text(), /51K-128\.45/);
   assert.match(r.text(), /Camera đọc chưa rõ/);
   r.click('plateYes');
-  assert.ok(r.has('ownerOk'), 'biển chưa đăng ký nên hỏi thông tin chủ xe');
-  r.click('ownerSkip');
   choosePackageAndPay(r);
   assert.equal(r.sim.test.info().plateSource, 'anpr');
 });
 
 test('WEB-06, ANPR-07: camera đọc sai, khách sửa biển số', () => {
-  const r = uiRig({ ownerInfo: 'optional' });
+  const r = uiRig({ ownerInfo: 'required' });
   r.sim.test.detectUnsure();
   r.refresh();
   r.click('plateNo');
@@ -173,7 +238,10 @@ test('WEB-06, ANPR-07: camera đọc sai, khách sửa biển số', () => {
   r.click('plateFixDone');
   assert.ok(r.has('ownerOk'), 'biển đã sửa: chưa biết đăng ký chưa nên mời điền');
   assert.match(r.text(), /Thông tin chủ xe 51K-128\.46/);
-  r.click('ownerSkip');
+  r.type('okey', 'TRAN BINH');
+  r.click('ofield', 'phone');
+  r.type('okey', '0912345678');
+  r.click('ownerOk');
   choosePackageAndPay(r);
   assert.equal(r.sim.test.info().plateSource, 'anpr_corrected');
   assert.equal(r.sim.test.info().plateNumber, '51K12846');

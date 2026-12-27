@@ -5,8 +5,9 @@ Khách chọn **Tự rửa** hoặc **Rửa tự động**, chọn gói trên m�
 hoặc tiền mặt (đưa nhân viên, hoặc đút vào máy nhận tiền giấy). Rửa tự động thì máy tự rửa theo từng công đoạn;
 tự rửa thì kiosk bật nước, xà phòng theo từng công đoạn có đồng hồ đếm ngược.
 
-Có camera đọc biển số ở lối vào thì khách không phải nhập biển số: camera đọc được là kiosk tự chuyển bước. Xe chưa đăng ký
-thì kiosk mời điền họ tên chủ xe và số điện thoại để WashConnect tạo khách và xe.
+Có camera đọc biển số ở lối vào thì khách không phải nhập biển số: camera đọc được là kiosk tự chuyển bước. Khách có app
+được chào bằng tên đã che và bấm một nút là rửa như lần trước. Khách chưa có app xác nhận biển số rồi rửa bình thường, không
+bắt điền họ tên, khi trạm để `kiosk.ownerInfo` là `optional`. Máy chủ mặc định `required` thì kiosk vẫn phải hỏi.
 
 Gói, giá, quy trình rửa, tên và số giây của từng công đoạn đều cấu hình trên WashConnect. Kiosk tự tải về, không viết cứng.
 

@@ -214,4 +214,29 @@ public class OwnerInfoTest extends AgentTestBase {
         assertTrue(s.optInt("resultLeftS") > 30);
         assertTrue("đã gửi kèm thông tin chủ xe", r.backend.lastCreateBody.has("owner"));
     }
+
+    /** RET-01, RET-02, RET-03: khách chưa có app rửa bình thường; khách có app rửa xong thì lần sau được mời gói cũ. */
+    @Test public void returningCustomer_lastPackageOffered() throws Exception {
+        Rig r = rig(new DemoBackend().walkIns(), null, null, fast());
+        waitSalesOpen(r);
+        r.backend.simulateDetection("30A99999", false);
+        assertTrue("chưa rửa lần nào", waitDetected(r).isNull("lastPackageId"));
+        assertNull("không bắt điền họ tên", r.agent.select("BASIC", List.of(), "vietqr", "30A99999", null, null));
+        waitAwaiting(r);
+        assertFalse(r.agent.snapshot().optJSONObject("session").optBoolean("registered"));
+        cancelAndWaitIdle(r);
+
+        r.backend.simulateDetection("51K12345", false);
+        waitFor("thấy khách có app", 6000, () -> r.agent.snapshot().has("detected") && "51K12345".equals(r.agent.snapshot().optJSONObject("detected").optString("plateNumber")));
+        assertTrue(waitDetected(r).isNull("lastPackageId"));
+        assertNull(r.agent.select("BASIC", List.of(), "vietqr", "51K12345", null, null));
+        waitAwaiting(r);
+        assertTrue("lượt gắn với khách có app", r.agent.snapshot().optJSONObject("session").optBoolean("registered"));
+        assertTrue(r.agent.demoSimulatePayment());
+        waitFor("rửa xong và về chờ", 40000, () -> r.agent.recentSessions().stream().anyMatch(x -> Agent.COMPLETED.equals(x.optString("state")) && x.optBoolean("closed"))
+            && r.agent.snapshot().optJSONObject("session") == null);
+        // Biển vừa rửa không được mời lại ngay (ANPR-14), nên hỏi thẳng kho lượt rửa.
+        assertEquals("BASIC", r.agent.lastPackageOf("51K12345"));
+        assertNull("lượt bị hủy không tính", r.agent.lastPackageOf("30A99999"));
+    }
 }

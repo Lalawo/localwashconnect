@@ -69,6 +69,7 @@ Chủ trạm yêu cầu ngày 25/12/2026. Trang này đọc biển số thật b
 | WEB-02 | Bản web: ô hình lúc chờ xe là hình trực tiếp từ camera, lúc xác nhận là ảnh xe vừa chụp có khung quanh biển số | Các bước sau trở lại hình của ứng dụng; phần cắt luôn chứa trọn biển số | tự động |
 | WEB-03 | Bản web Mô hình 1: chọn màn hình đặt ở khoang nào, lần sau mở lại vẫn nhớ | Chọn khoang 5 thì đầu trang ghi KHOANG 5 | tự động |
 | WEB-04 | Bản web Mô hình 2: camera đặt ở lối vào chung hoặc ở từng làn | Lối vào chung: khách chọn khoang sau khi chọn gói; xe đang được phục vụ thì không mời lại | tự động |
+| WEB-10 | Khung "App của khách" trên bản web: xe có trong app thì hiện từng bước từ lúc vào trạm tới lúc rửa xong; ghi rõ là xem trước, app thật chưa báo theo thời gian thực | Xe chưa có trong app thì khung không hiện gì; một lượt chỉ thành một dòng lịch sử | tự động |
 
 ## Loại xe
 
@@ -81,11 +82,19 @@ Chủ trạm yêu cầu ngày 25/12/2026. Trang này đọc biển số thật b
 
 | Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
 | --- | --- | --- | --- |
-| OWNER-01 | Biển số camera đọc chưa đăng ký (máy chủ trả `customer` rỗng): kiosk mời điền họ tên chủ xe và số điện thoại, rồi gửi `owner` kèm yêu cầu tạo lượt để máy chủ tạo khách và xe. Khách quen thì không hỏi | Biển chưa đăng ký: yêu cầu tạo lượt có `owner` với họ tên, số điện thoại, `consent` = true. Biển đã đăng ký: không có `owner` | tự động |
-| OWNER-02 | Hỏi hay không, bắt buộc hay được bỏ qua theo `ownerInfo` trong cấu hình (`off`, `optional`, `required`). Thiếu trường này (máy chủ chưa hỗ trợ) thì coi là `off`: không hỏi và không gửi | `required`: chọn gói khi chưa điền bị từ chối. `off`: có điền cũng không gửi `owner` | tự động |
+| OWNER-01 | Biển số camera đọc chưa đăng ký (máy chủ trả `customer` rỗng) và trạm để `required`, hoặc khách tự bấm "Lưu xe vào app": kiosk mời điền họ tên chủ xe và số điện thoại, rồi gửi `owner` kèm yêu cầu tạo lượt để máy chủ tạo khách và xe. Khách quen thì không hỏi | Biển chưa đăng ký: yêu cầu tạo lượt có `owner` với họ tên, số điện thoại, `consent` = true. Biển đã đăng ký: không có `owner` | tự động |
+| OWNER-02 | Hỏi hay không, bắt buộc hay được bỏ qua theo `ownerInfo` trong cấu hình (`off`, `optional`, `required`). Thiếu trường này (máy chủ chưa hỗ trợ) thì coi là `off`: không hỏi và không gửi. `optional` không chặn khách: chỉ hỏi khi khách tự bấm. Khuyên dùng `optional`, vì các trạm tự phục vụ ở Việt Nam không hỏi họ tên trước khi rửa | `required`: chọn gói khi chưa điền bị từ chối. `off`: có điền cũng không gửi `owner` | tự động |
 | OWNER-03 | Họ tên 2 đến 60 ký tự chữ in hoa không dấu và dấu cách, số điện thoại di động 10 số bắt đầu bằng 0. Sai thì báo ngay trên màn hình, không gửi | Số điện thoại sai hoặc họ tên quá ngắn: chọn gói bị từ chối kèm lý do | tự động |
 | OWNER-05 | Bắt buộc mà khách nhập tay biển số chưa đăng ký (kiosk không biết trước): máy chủ trả `OWNER_REQUIRED`, kiosk tự chuyển sang màn hình điền thông tin chủ xe rồi tạo lại lượt, giữ nguyên gói và số điện thoại đã nhập. Máy chủ không nhận thông tin đã điền (`OWNER_INVALID`) thì cũng mời sửa, không bỏ qua. Chưa thu tiền | Lượt dừng ở `ERROR` với `failReason` = `OWNER_REQUIRED` hoặc `OWNER_INVALID`, chưa có mã thanh toán; giao diện sang màn hình điền mà khách không phải bấm gì; điền xong thì tạo được lượt có `owner`. Lượt không có biển số không bị hỏi | tự động |
 | OWNER-04 | Màn hình ghi rõ trạm lưu họ tên, số điện thoại, biển số để làm gì. Khách bấm "Đăng ký và tiếp tục" mới gửi. Kiosk không hiện lại họ tên, số điện thoại đầy đủ | Xem màn hình trên thiết bị | tay |
+
+## Khách quen và khách vãng lai
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu | Kiểm |
+| --- | --- | --- | --- |
+| RET-01 | Xe từng rửa xong tại màn hình này: màn hình xác nhận biển số có nút "Xác nhận, rửa như lần trước" kèm tên gói và giá hôm nay, bấm một lần là sang trả tiền. Gói không còn bán thì không mời | Rửa xong gói A, lần sau camera đọc lại biển đó thì mời gói A; lượt hủy không tính; vẫn có nút chọn gói khác | tự động |
+| RET-02 | Rửa xong, xe có trong app thì màn hình báo lượt rửa đã có trong app; xe chưa có thì chỉ mời thêm biển số vào app | `session.registered` đúng cho cả hai loại xe | tự động |
+| RET-03 | Khách chưa có app: xác nhận biển số rồi chọn gói, trả tiền, rửa như bình thường, không bắt đăng ký (khi trạm để `optional` hoặc `off`) | Từ lúc camera đọc tới lúc trả tiền không có màn hình điền họ tên | tự động |
 
 ## Bán hàng
 

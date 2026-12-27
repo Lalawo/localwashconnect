@@ -97,7 +97,7 @@
 
     // ---------- Mảnh dùng lại ----------
     var BAY_LINE = { free: 'Sẵn sàng đón xe', leaving: 'Chờ xe ra khỏi khoang', busy: 'Máy đang bận', off: 'Không bán lượt mới', fault: 'Cần kiểm tra máy', closing: 'Sắp trống' };
-    function mode(y) { var s = y.x.status; return s === 'washing' || s === 'pausedWash' ? 'wash' : s === 'leaving' ? 'out' : s === 'fault' ? 'stop' : y.x.hasSession ? 'arrive' : y.x.waitPlate ? 'found' : 'empty'; }
+    function mode(y) { var s = y.x.status; return s === 'washing' || s === 'pausedWash' ? 'wash' : s === 'leaving' ? 'out' : s === 'fault' || s === 'off' || s === 'down' ? 'stop' : s === 'busy' || s === 'closing' ? 'wash' : y.x.hasSession ? 'arrive' : y.x.waitPlate ? 'found' : 'empty'; }
     function picture(y) { var p = y.x.plate || y.x.waitPlate; return A.scene(mode(y), p ? c.fmtPlate(p) : '', A.kindOf(p)); }
     function bayStatus(y) { return y.x.waitPlate ? 'Xe đang chờ' : c.BAY_TEXT[y.x.status] || ''; }
     function bayLine(y) {

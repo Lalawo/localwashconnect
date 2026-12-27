@@ -1,5 +1,5 @@
 'use strict';
-// Bản web của hai mô hình: giao diện của APK gắn thêm camera đọc biển số. Mã yêu cầu: WEB-01 đến WEB-04.
+// Bản web của hai mô hình: giao diện của APK gắn thêm camera đọc biển số. Mã yêu cầu: WEB-01 đến WEB-04, WEB-10.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Web = require('../web/anpr.js');
@@ -13,7 +13,7 @@ test('WEB-01 mỗi mô hình một trang riêng, đủ mọi file giao diện c�
   const scripts = (h) => [...h.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
   for (const model of [1, 2]) {
     const html = page(model);
-    assert.deepEqual(scripts(html), [...scripts(buildIndex()), 'ocr.js', 'anpr.js']);
+    assert.deepEqual(scripts(html), [...scripts(buildIndex()), 'ocr.js', 'anpr.js', 'app-khach.js']);
     assert.equal(/mohinh=2/.test(html), model === 2);
     assert.match(html, /\[data-t=model1\],\[data-t=model2\]\{display:none\}/);
   }
@@ -54,4 +54,27 @@ test('WEB-04 Mô hình 2: camera ở lối vào chung chỉ báo có xe, khách 
   st.bridge.linkDetection(JSON.stringify(lobby().waiting[0]));
   assert.equal(st.bridge.select('STANDARD', '[]', 'vietqr', '30A61235', '0912345678', 'TRAN VAN BINH', 'car'), '');
   assert.notEqual(st.scan(0, '30A61235', 97), '');
+});
+
+test('WEB-10 khung App của khách: xe có trong app thì theo từng bước, xe chưa có thì không báo ai', () => {
+  const { track } = require('../web/app-khach.js');
+  let t = NOW;
+  const sim = createSim({ now: () => t });
+  sim.test.setOwnerInfo('optional');
+  let v = [];
+  const look = () => (v = track(v, [{ bay: 3, snap: sim.snapshot() }], t));
+  sim.test.detectNew();
+  assert.deepEqual(look(), []);
+  sim.test.detectKnown();
+  look(); look();
+  assert.equal(v.length, 1);
+  assert.deepEqual([v[0].shown, v[0].bay, v[0].step], ['51K-123.45', 3, 0]);
+  sim.bridge.select('BASIC', '[]', 'vietqr', '51K12345', '', '', 'car');
+  t += 1000; look();
+  assert.deepEqual([v.length, v[0].step, v[0].amount], [1, 1, 50000]);
+  sim.test.pay();
+  for (let i = 0; i < 300 && !v[0].closed; i++) { t += 1000; look(); }
+  assert.deepEqual([v.length, v[0].step, v[0].times.length], [1, 4, 5]);
+  look();
+  assert.equal(v.length, 1, 'màn hình rửa xong còn hiện thì không thành lượt mới');
 });

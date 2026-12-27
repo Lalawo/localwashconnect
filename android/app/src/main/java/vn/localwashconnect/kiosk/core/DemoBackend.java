@@ -75,6 +75,9 @@ public final class DemoBackend implements Backend {
         ids = sameStation.ids; owners = sameStation.owners; vehicleTypesByPlate = sameStation.vehicleTypesByPlate;
     }
 
+    /** Chế độ thử của ứng dụng: khách chưa có app vẫn rửa bình thường, không bắt điền họ tên (OWNER-02). */
+    public DemoBackend walkIns() { ownerInfo = "optional"; return this; }
+
     private void record(String op, Object body) {
         List<JSONObject> l = requestLog;
         if (l == null) return;

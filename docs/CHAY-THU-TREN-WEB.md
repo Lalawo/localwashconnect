@@ -53,13 +53,13 @@ sẽ hỏi lại vì máy không trả lại tiền giấy (số tiền được
 rời màn hình chờ, không cần chạm và không hỏi nhập biển số:
 
 - **Khách quen 51K-123.45:** chào "Xin kính chào quý khách NGUYEN V. A." kèm biển số, rồi mời chọn dịch vụ ngay trên màn hình đó.
-- **Xe chưa đăng ký 30A-999.99:** báo xe chưa đăng ký, mời đăng ký họ tên chủ xe (gõ không dấu) và số điện thoại rồi bấm
-  **Đăng ký và tiếp tục**. Kiosk chào bằng tên vừa đăng ký (đã che) rồi mời chọn dịch vụ. Trả tiền xong, bấm lại nút này thì kiosk
-  chào xe đó như khách quen.
+- Khách quen đã rửa ở trạm rồi thì có nút **Xác nhận, rửa như lần trước**: bấm một lần là sang trả tiền.
+- **Xe chưa đăng ký 30A-999.99:** bấm **Xác nhận** rồi chọn gói, trả tiền, rửa như bình thường, không phải điền họ tên. Khách muốn
+  thì bấm **Lưu xe vào app (không bắt buộc)** để điền họ tên và số điện thoại; lần sau kiosk chào xe đó như khách quen.
 - **Đọc chưa rõ 51K-128.45:** hỏi khách biển số có đúng không. Bấm **Không phải, sửa lại** để sửa bằng bàn phím trên màn hình.
 
-Ba nút ở phần "Xe chưa đăng ký thì hỏi thông tin chủ xe" đổi cài đặt: **Hỏi, bắt buộc điền** (mặc định, không có nút Bỏ qua;
-khách nhập tay một biển chưa đăng ký thì sau khi bấm Thanh toán kiosk tự chuyển sang màn hình điền), **Hỏi, cho bỏ qua**, **Không hỏi**.
+Ba nút ở phần "Xe chưa đăng ký thì hỏi thông tin chủ xe" đổi cài đặt: **Hỏi, bắt buộc điền** (mặc định của máy chủ thật, không có nút Bỏ qua;
+khách nhập tay một biển chưa đăng ký thì sau khi bấm Thanh toán kiosk tự chuyển sang màn hình điền), **Hỏi, cho bỏ qua** (bản thử dùng, chỉ hỏi khi khách tự bấm), **Không hỏi**.
 
 Nút **Tình huống thử** ở góc trên bên phải mở bảng các việc xảy ra ngoài đời:
 

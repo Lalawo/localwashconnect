@@ -204,7 +204,7 @@
       plcHost: '192.168.1.11', plcPort: '502', plcUnitId: '1', cashAcceptor: '0', cashPulseValue: '10000', cameraHost: '192.168.1.61', cameraPort: '8099', bays: rows, managed: [] };
   }
 
-  function newServer() { return { seq: 1000, owners: { '51K12345': 'NGUYEN VAN AN' }, vehicleOf: { '51K12345': 'car' } }; }
+  function newServer() { return { seq: 1000, owners: { '51K12345': 'NGUYEN VAN AN' }, vehicleOf: { '51K12345': 'car' }, last: {} }; }
 
   function createSim(opts) {
     opts = opts || {};
@@ -340,6 +340,7 @@
     }
     function closeSession(state, failReason, screenS) {
       s.failReason = failReason || null;
+      if (state === 'COMPLETED' && s.plateNumber) server.last[s.plateNumber] = s.packageId;
       setSession(state);
       s.resultUntil = now() + screenS * 1000;
       if (s.cashInserted > 0 && !s.paidDone) log('Lượt ' + (s.visitCode || '') + ' không thành khi máy đã nhận ' + s.cashInserted + ' đ tiền giấy: máy chủ ghi có cho khách');
@@ -488,7 +489,7 @@
       var o = {
         id: s.id, state: s.state, washModel: s.washModel, packageName: s.packageName, amount: s.amount, method: s.method, visitCode: s.visitCode || null,
         steps: s.steps, failReason: s.failReason || null, failMessage: null, errorCode: s.errorCode || 0,
-        stateAgeS: Math.floor((t - s.t0) / 1000), stars: s.stars || 0, plateNumber: s.plateNumber || null, hasContact: !!(s.plateNumber || s.phone)
+        stateAgeS: Math.floor((t - s.t0) / 1000), stars: s.stars || 0, plateNumber: s.plateNumber || null, hasContact: !!(s.plateNumber || s.phone), registered: !!(s.plateNumber && owners[s.plateNumber])
       };
       if (s.state === 'AWAITING_PAYMENT') { o.payment = s.payment; o.expiresInS = Math.max(0, Math.ceil((s.expiresAt - t) / 1000)); }
       if (s.cashInserted > 0 || s.method === 'cash')
@@ -547,7 +548,7 @@
       if (detected && !s) o.detected = { id: detected.id, plateNumber: detected.plateNumber, displayPlate: detected.displayPlate,
         needsConfirmation: detected.needsConfirmation, registered: !!detected.customerName, customerName: detected.customerName,
         confidence: detected.confidence, capturedAt: detected.capturedAt, entrance: detected.entrance,
-        vehicleType: detected.customerName ? (vehicleOf[detected.plateNumber] || null) : null };
+        vehicleType: detected.customerName ? (vehicleOf[detected.plateNumber] || null) : null, lastPackageId: server.last[detected.plateNumber] || null };
       var sj = sessionJson();
       if (sj) o.session = sj;
       return o;
@@ -756,6 +757,17 @@
             visitId: 900 + (opts.bayNo || 0) * 20 + i, failReason: late ? 'payment_timeout' : bad ? 'machine_error' : '', paidMethod: late ? '' : ['vietqr', 'vietqr', 'momo', 'cash'][i % 4], washModel: wfOf(p).washModel, cashInserted: 0 });
         }
       },
+      /**
+       * Gói và số phút gần với trạm thật ở Việt Nam: tự rửa 17 phút 35.000 đ, 25 phút 45.000 đ; rửa tự động 5 đến 9 phút.
+       * Chỉ bản web dùng; kiểm thử giữ thời gian ngắn.
+       */
+      marketPackages: function () {
+        var secs = { 'WF-SELF-001': [180, 120, 420, 290], 'WF-SELF-002': [240, 180, 660, 410], 'WF-AUTO-001': [30, 60, 60, 120, 60], 'WF-AUTO-002': [30, 80, 80, 180, 80], 'WF-AUTO-003': [30, 80, 80, 180, 80, 40, 80] };
+        Object.keys(secs).forEach(function (c) { secs[c].forEach(function (n, i) { WORKFLOWS[c].stages[i].targetSeconds = n; }); });
+        PACKAGES[0].name = 'Tự rửa 17 phút'; PACKAGES[0].price = 35000; PACKAGES[1].name = 'Tự rửa 25 phút';
+      },
+      /** Gói lần trước của một xe, như trạm đã phục vụ xe này rồi (RET-01). */
+      setLast: function (plate, packageId) { server.last[normPlate(plate)] = packageId; },
       detectKnown: function () { return test.detectPlate('known'); },
       detectNew: function () { return test.detectPlate('new'); },
       detectUnsure: function () { return test.detectPlate('unsure'); },
@@ -985,7 +997,12 @@
   root.Kiosk = many ? station.bridge : sim.bridge;
   if (root.LWC_QUERY) root.LWC_SIM = many ? station : sim; // cho scan/auto.js khi màn hình được nhúng vào trang quét biển số
   var doc = root.document;
-  (many ? station.bays : [sim]).forEach(function (x) { x.test.seedHistory(); });
+  // Trang thử chạy theo cách khuyên dùng: khách chưa có app vẫn rửa bình thường, không bắt điền họ tên (OWNER-02).
+  (many ? station.bays : [sim]).forEach(function (x) {
+    if (/[?&]gia=thucte\b/.test(query)) x.test.marketPackages();
+    x.test.setOwnerInfo('optional'); x.test.seedHistory();
+    x.test.setLast('51K12345', x.snapshot().models.indexOf('AUTOMATIC_WASH') >= 0 ? 'STANDARD' : 'SELF_BASIC');
+  });
   if (/[?&]xe=mc\b/.test(query)) (many ? station.bays : [sim]).forEach(function (x) { x.test.setVehicleTypes(['motorcycle', 'car']); });
 
   // Trang quét biển số (web-preview/scan) nhúng màn hình này và gửi biển số vừa quét sang (SCAN-04). Chỉ nhận từ trang đang nhúng nó.

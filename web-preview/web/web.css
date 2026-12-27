@@ -13,7 +13,7 @@ footer .hot { margin-right: auto; }
 .cams .pick button { flex: 1 1 0; min-height: calc(var(--u) * 7); padding: calc(var(--u) * .8); font-size: calc(var(--u) * 2.4); }
 .cams .pick > * + *, .cams .samples > * + * { margin-left: calc(var(--u) * 1.2); }
 .cams .two { margin-top: calc(var(--u) * 2.4); }
-.sheet.cams .go { display: flex; align-items: center; justify-content: center; margin: 0; min-height: calc(var(--u) * 10); font-size: calc(var(--u) * 2.9); font-weight: 800; border-radius: calc(var(--u) * 1.8); }
+.sheet.cams .go { display: flex; align-items: center; justify-content: center; margin: 0; min-height: calc(var(--u) * 10); font-size: calc(var(--u) * 2.9); font-weight: 800; border-radius: calc(var(--u) * .5); }
 .sheet.cams .filebtn { background: var(--tint); color: var(--brand); cursor: pointer; text-align: center; }
 .cams .off, .cams button:disabled { opacity: .5; }
 .cams .filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
@@ -25,3 +25,23 @@ footer .hot { margin-right: auto; }
 .cams .foot button { flex: none; font-size: calc(var(--u) * 2.4); min-height: calc(var(--u) * 7); padding: calc(var(--u) * 1) calc(var(--u) * 2.6); margin-left: calc(var(--u) * 2); }
 .portrait .cams .two { display: grid; grid-template-columns: 1fr 1fr; }
 .portrait .cams .samples button { height: calc(var(--u) * 11); }
+#khachOpen { display: flex; align-items: center; margin-left: auto; margin-right: calc(var(--u) * 1.2); }
+#khachOpen i { width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); background: #8fa3c0; margin-right: calc(var(--u) * 1); }
+#khachOpen.news i { background: var(--call); }
+.portrait #khachOpen { margin-left: auto; } .portrait #camOpen { margin-left: 0; }
+#khach { position: fixed; z-index: 15; left: calc(var(--u) * 3.5); bottom: calc(var(--u) * 7.4); width: calc(var(--u) * 44); background: #fff; border: calc(var(--u) * .5) solid #15202b; border-radius: calc(var(--u) * 1.6); overflow: hidden; }
+#khach header, #khach footer { padding: calc(var(--u) * 1) calc(var(--u) * 1.8); font-weight: 700; font-size: calc(var(--u) * 2.3); display: flex; justify-content: space-between; flex-wrap: nowrap; min-height: 0; }
+#khach header button { min-height: calc(var(--u) * 4.4); padding: 0 calc(var(--u) * 1.4); font-size: calc(var(--u) * 2); background: var(--navy2); color: #fff; }
+#khach footer { background: var(--soft); color: var(--muted); font-size: calc(var(--u) * 1.7); font-weight: 500; line-height: 1.35; }
+#khach .kb { padding: calc(var(--u) * 1.8); font-size: calc(var(--u) * 2.2); }
+#khach p { margin: 0 0 calc(var(--u) * 1); }
+#khach .kp1 { font-family: var(--cond); font-weight: 700; font-size: calc(var(--u) * 5); line-height: 1.1; }
+#khach ul { list-style: none; margin: calc(var(--u) * 1) 0 0; padding: 0; }
+#khach li { display: flex; padding: calc(var(--u) * .9) 0; border-top: 1px solid var(--line); color: var(--muted); }
+#khach li b { flex: 0 0 calc(var(--u) * 8); font-weight: 500; }
+#khach li.done { color: var(--ink); } #khach li.on { color: var(--ink); font-weight: 700; } #khach li.on b { font-weight: 700; }
+#khach .stopped { color: var(--bad); font-weight: 700; margin: calc(var(--u) * 1) 0 0; }
+.portrait #khach { bottom: auto; top: calc(var(--u) * 17); }
+.portrait footer .hot { font-size: calc(var(--u) * 1.8); } .portrait footer .hot b { font-size: calc(var(--u) * 2.1); }
+.portrait footer > button { font-size: calc(var(--u) * 1.8); padding: calc(var(--u) * .6) calc(var(--u) * 1.2); }
+.portrait #khachOpen, .portrait #camOpen { margin-right: calc(var(--u) * .8); }

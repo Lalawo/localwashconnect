@@ -133,7 +133,7 @@ chờ mời khách chạy xe vào. Có camera đọc biển số (ANPR) ở lố
 | Camera đọc được | Kiosk làm gì |
 | --- | --- |
 | Biển số của khách quen (đã đăng ký trên WashConnect) | Chào **"Xin kính chào quý khách NGUYEN V. A."** (tên đã che) kèm biển số, rồi mời chọn Tự rửa hay Rửa tự động |
-| Biển số chưa đăng ký | Báo xe chưa đăng ký và mời **đăng ký họ tên chủ xe và số điện thoại** (gõ không dấu, như tên trên thẻ ngân hàng). Khách bấm **Đăng ký và tiếp tục** là đồng ý cho trạm lưu. Kiosk chào bằng tên vừa đăng ký rồi mời chọn dịch vụ. WashConnect tạo khách và xe khi tạo lượt, lần sau xe đó là khách quen. Mặc định khách phải đăng ký mới đi tiếp được |
+| Biển số chưa đăng ký | Trạm để `optional`: khách bấm **Xác nhận** rồi chọn dịch vụ, trả tiền, rửa như bình thường. Khách muốn thì bấm **Lưu xe vào app (không bắt buộc)**. Trạm để `required` (mặc định của WashConnect): khách phải **đăng ký họ tên chủ xe và số điện thoại** mới đi tiếp được. Khách bấm **Đăng ký và tiếp tục** là đồng ý cho trạm lưu, lần sau xe đó là khách quen |
 | Biển số nhưng chưa chắc chắn | Màn hình xác nhận có thêm dòng nhắc so lại với biển số trên xe. Khách bấm **Xác nhận**, hoặc **Sửa biển số** rồi sửa bằng bàn phím trên màn hình |
 | Không đọc được (không có camera, camera hỏng, mất mạng) | Khách chạm để bắt đầu: kiosk hiện "Đang nhận diện biển số xe" và vẫn chờ camera. Khách bấm **Nhập biển số** để gõ biển số ngay ở bước 1. Kiosk chưa biết biển gõ tay đã đăng ký chưa: nếu chưa, WashConnect báo lúc thanh toán và kiosk mời đăng ký trước khi thu tiền. Chỉ khi trạm không bắt buộc thông tin chủ xe thì khách mới bỏ qua được biển số |
 
@@ -166,11 +166,12 @@ khoang đã khai báo thì khoang đó tự khóa bán. Tủ không ghi số kho
 
 **Hỏi thông tin chủ xe hay không** là cài đặt của từng kiosk trên WashConnect (trường `ownerInfo` trong cấu hình thiết bị,
 mục `kiosk`). Chưa cài gì thì WashConnect dùng **bắt buộc điền**.
+**Nên đổi sang `optional` trước khi mở trạm**, để khách chưa có app vẫn rửa được ngay như ở các trạm tự phục vụ khác.
 
 | Cài đặt | Kiosk làm gì với xe chưa đăng ký |
 | --- | --- |
 | `required` (mặc định) | Hỏi, không có nút Bỏ qua. Khách nhập tay một biển số chưa đăng ký (không có camera) thì sau khi bấm Thanh toán kiosk tự chuyển sang màn hình điền, điền xong mới hiện mã trả tiền. Khách chưa bị thu tiền |
-| `optional` | Hỏi, khách được bấm **Bỏ qua** |
+| `optional` (khuyên dùng) | Không chặn khách. Chỉ hỏi khi khách tự bấm **Lưu xe vào app** |
 | `off` | Không hỏi |
 
 Kiosk không bao giờ hiện lại họ tên hay số điện thoại đầy đủ của khách. WashConnect bản cũ chưa có phần này thì kiosk không hỏi.

@@ -288,7 +288,7 @@ public final class KioskApp extends Application {
         try {
             JSONObject p = settingsJson();
             PlcSimulator[] sim = new PlcSimulator[1];
-            agent = build(isDemoServer() ? new DemoBackend() : null, p.optString("deviceToken", ""), p.optString("plcHost", ""),
+            agent = build(isDemoServer() ? new DemoBackend().walkIns() : null, p.optString("deviceToken", ""), p.optString("plcHost", ""),
                 p.optString("plcPort", "502"), p.optString("plcUnitId", "1"), "1".equals(p.optString("cashAcceptor", "0")), true, singleNumber(), store, sim);
             simulator = sim[0];
             agent.setHooks(() -> {
@@ -379,7 +379,7 @@ public final class KioskApp extends Application {
             SqliteStore st = bayStore(no);
             DemoBackend demo = null;
             if (demoStation != null) {
-                demo = new DemoBackend(demoStation);
+                demo = new DemoBackend(demoStation).walkIns();
                 demo.bayName = name;
                 // Trạm thử toàn giả lập: khoang cuối là rửa tự động, các khoang còn lại là tự rửa.
                 if ("simulator".equals(cfg("driver"))) demo.onlyModel = no == count ? Agent.AUTOMATIC_WASH : Agent.SELF_WASH;

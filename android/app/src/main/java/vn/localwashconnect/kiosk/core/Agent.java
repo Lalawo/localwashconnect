@@ -101,7 +101,8 @@ public final class Agent {
     private JSONObject detection;          // biển số camera vừa đọc (null nếu không có)
     private boolean inflightAnpr;
     private long anprRetryAt = 0;          // lùi lại khi máy chủ chưa hỗ trợ
-    private String usedAnprEventId;        // sự kiện đã gắn vào một lượt, không dùng lại
+    private String usedAnprEventId;
+    private String lastPackagePlate, lastPackageId; // gói lần trước của biển số đang chào        // sự kiện đã gắn vào một lượt, không dùng lại
     private PlateRead waitingRead;         // camera đọc được nhưng chưa gửi được lên máy chủ
     private boolean waitingEntrance, inflightRead;
     private long waitingReadAt;            // (giờ máy chủ) lúc camera đọc
@@ -690,6 +691,8 @@ public final class Agent {
         }
         if (phone != null) J.put(data, "customerPhone", phone);
         if (owner != null) { J.put(data, "ownerName", owner); J.put(data, "ownerConsent", true); }
+        // Xe đã gắn với khách trên WashConnect: màn hình cuối báo lượt này có trong app (RET-02).
+        J.put(data, "registered", plate != null && (owner != null || det != null && registered(det) && plate.equals(normPlate(J.str(det, "plateNumber")))));
         state = CREATING;
         stateSince = mono();
         createFailures = 0;
@@ -716,6 +719,7 @@ public final class Agent {
     private void closeSession() {
         if (sid == null) return;
         store.saveSession(sid, state, data, true, "closed");
+        lastPackagePlate = null;
         // Chỉ khi khách đã trả tiền. Khách hủy hoặc hết giờ trả tiền thì vẫn được chào lại.
         if (COMPLETED.equals(state) || FAULTED.equals(state) || ABANDONED.equals(state)) { washedAt = mono(); washedPlate = J.str(data, "plateNumber"); }
         long began = parseTime(J.str(data, "createdAt"));
@@ -1733,6 +1737,20 @@ public final class Agent {
         return d;
     }
 
+    /** Gói xe này rửa xong lần gần nhất tại màn hình này (RET-01), null nếu chưa có. Đọc kho một lần cho mỗi biển số. */
+    String lastPackageOf(String plate) {
+        if (plate == null) return null;
+        if (plate.equals(lastPackagePlate)) return lastPackageId;
+        lastPackagePlate = plate; lastPackageId = null;
+        for (JSONObject x : store.recentSessions(300)) {
+            JSONObject d = x.optJSONObject("data");
+            if (d == null || !COMPLETED.equals(x.optString("state")) || !plate.equals(J.str(d, "plateNumber"))) continue;
+            lastPackageId = J.str(d, "packageId");
+            break;
+        }
+        return lastPackageId;
+    }
+
     /** Biển số còn hiệu lực (chưa quá hạn), hoặc null. */
     private JSONObject currentDetection() {
         if (detection == null) return null;
@@ -1897,7 +1915,8 @@ public final class Agent {
                 "registered", cust != null, "confidence", det.optInt("confidence"), "capturedAt", J.str(det, "capturedAt"), "entrance", det.optBoolean("entrance"),
                 "customerName", cust == null ? null : J.str(cust, "displayName"),
                 // Xe đã đăng ký thì máy chủ biết loại xe: giao diện không phải hỏi lại (VEH-02).
-                "vehicleType", det.optJSONObject("vehicle") == null ? null : J.str(det.optJSONObject("vehicle"), "vehicleType")));
+                "vehicleType", det.optJSONObject("vehicle") == null ? null : J.str(det.optJSONObject("vehicle"), "vehicleType"),
+                "lastPackageId", lastPackageOf(normPlate(J.str(det, "plateNumber")))));
         }
         J.put(snap, "ownerInfo", ownerInfoMode());
         // Máy chủ có trả biển số camera đọc không (ANPR-08): không thì giao diện mời gõ biển số luôn thay vì chờ camera.
@@ -1914,7 +1933,8 @@ public final class Agent {
                 "steps", data.optJSONArray("steps"), "failReason", J.str(data, "failReason"),
                 "failMessage", J.str(data, "failMessage"), "errorCode", data.optInt("errorCode"),
                 "stateAgeS", (now - stateSince) / 1000,
-                "stars", data.optInt("stars", 0), "plateNumber", J.str(data, "plateNumber"), "hasContact", data.has("customerPhone") || data.has("plateNumber"));
+                "stars", data.optInt("stars", 0), "plateNumber", J.str(data, "plateNumber"), "hasContact", data.has("customerPhone") || data.has("plateNumber"),
+                "registered", data.optBoolean("registered"));
             JSONObject p = payment();
             if (p.length() > 0) {
                 long exp = parseTime(J.str(p, "expiresAt"));

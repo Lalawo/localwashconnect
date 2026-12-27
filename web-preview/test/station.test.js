@@ -317,7 +317,7 @@ test('ANPR-13, ANPR-14: xe thứ hai vào làn khi màn hình đang bận: tự 
   r.click('pkg', 'SELF_BASIC'); r.click('toContact'); r.wait(200000);
   assert.equal(r.state(1), 'AWAITING_PAYMENT');
   r.click('demoPay'); r.wait(30000);
-  assert.ok(r.has('plateYes'), 'mời xác nhận biển số'); assert.match(r.text(), /30A-999\.99 .*Xe chưa đăng ký/);
+  assert.ok(r.has('plateYes'), 'mời xác nhận biển số'); assert.match(r.text(), /30A-999\.99 .*Xe chưa có trong app/);
 });
 
 test('ANPR-13: khách trước bỏ đi thì tới lượt xe ở làn khác; chạm ô khoang nào lấy đúng xe của khoang đó', () => {
@@ -352,7 +352,7 @@ test('ANPR-14: Mô hình 1, xe vào làn lúc khách trước đang rửa: khoan
   r.wait(240000);
   if (r.one.test.info().session === 'WASHING') r.one.test.staffEndSession();
   r.wait(60000);
-  assert.ok(r.has('plateYes'), 'mời xác nhận biển số'); assert.match(r.text(), /30A-999\.99 .*Xe chưa đăng ký/);
+  assert.ok(r.has('plateYes'), 'mời xác nhận biển số'); assert.match(r.text(), /30A-999\.99 .*Xe chưa có trong app/);
 });
 
 test('CAM-05: nhiều camera cùng thấy xe thì mời xe tới trước, đủ mọi xe đang chờ', () => {
